@@ -3,7 +3,7 @@
 > *Project: Riders Bay Smart Scrambler E-Bike | SIEP Season 7.0 (ISIEINDIA)*  
 > *All detailed ADR entries are sharded into 3 volumes strictly below 300 lines each.*  
 > *Companion Documents:* [.context/INDEX.md](file://.context/INDEX.md) | [.context/CODEBASE_MAP.md](file://.context/CODEBASE_MAP.md) | [.context/HANDOVER.md](file://.context/HANDOVER.md)  
-> *Last Synced:* 2026-11-15 14:05 IST (Bifurcation Round 4)
+> *Last Synced:* 2026-12-02 20:08 IST (Scrambler Twin & Homepage Scroll World)
 
 ---
 
@@ -55,3 +55,4 @@
 | **ADR-032** | Staging "The Bike" in Testing/Validation Phase & Detachment from Public Navigation | 2026-11-15 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-032) |
 | **ADR-033** | Modular Bifurcation of Tasks Engine, Materials Repository & Public Team Showcase | 2026-11-15 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-033) |
 | **ADR-034** | Universal 300-Line Upper Bound & Modular Bifurcation of Next.js Page Routes | 2026-11-15 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-034) |
+| **ADR-035** | Persistent 3D Scrambler Scroll World (`/`) & Blender Look-Dev Twin Pipeline | 2026-12-02 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-035) |

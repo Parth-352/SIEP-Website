@@ -1,68 +1,41 @@
 # 🤝 AGENT HANDOVER DOCUMENT
 > **Living Context for Seamless Agent-to-Agent Session Continuity**  
 > *Project: Riders Bay Smart Scrambler E-Bike | SIEP Season 7.0 (ISIEINDIA)*  
-> *Last Updated:* 2026-11-15 14:10 IST | **Branch:** `main`
+> *Last Updated:* 2026-12-02 22:42 IST | **Branch:** `main` | **Head:** `34b0adf` (+ Look-Dev `/` Scroll World & Low-Poly `/showcase`)
 
 ---
 
-## 📌 1. RECENT ACCOMPLISHMENTS (ROUND 4 BIFURCATION & 300-LINE BOUND)
-1. **Universal 300-Line Upper Bound & Index-Ahead Architecture Standard (ADR-034):**
-   - Established that **zero source files** in `web/src/app`, `web/src/components/`, or `.context/` shall exceed 300 lines.
-   - All bifurcated suites include an `index.ts` or `INDEX.md` manifest so any agent or developer knows what is inside before reading.
-2. **Decomposition of All 5 Next.js Page Routes Exceeding 300 Lines:**
-   - **`web/src/app/dashboard/page.tsx`** (1,173 $\rightarrow$ **267 lines**, -77.2%):
-     - Decomposed into 5 custom hooks in `components/dashboard/hooks/` (`useDashboardData`, `useDashboardNavigation`, `useDashboardFilters`, `useDashboardTaskActions`, `useDashboardBackup`).
-     - Decomposed into 2 layout containers in `components/dashboard/layout/` (`DashboardTabContent`, `DashboardModalsHost`).
-   - **`web/src/app/login/page.tsx`** (724 $\rightarrow$ **142 lines**, -80.4%):
-     - Decomposed into `components/login/` (`LoginFormCard`, `LoginHeroHeader`, and `ForgotPinModal`).
-     - Further sharded `ForgotPinModal` into 4 focused sub-steps in `components/login/forgot/` (`ForgotEmailStep`, `ForgotOtpStep`, `ForgotNewPinStep`, `ForgotSuccessStep`).
-   - **`web/src/app/contact/page.tsx`** (534 $\rightarrow$ **59 lines**, -89.0%):
-     - Decomposed into `components/contact/` (`SupportAreasGrid`, `InquiryForm`, `KeyTeamContacts`, `CampusLocationBanner`, `types.ts`).
-   - **`web/src/app/log/page.tsx`** (436 $\rightarrow$ **237 lines**, -45.6%):
-     - Decomposed into `components/log/` (`useLogData.ts`, `LogModalsHost.tsx`).
-   - **`web/src/app/copilot/page.tsx`** (347 $\rightarrow$ **166 lines**, -52.2%):
-     - Decomposed into `components/copilot/` (`CopilotHeader`, `CopilotMessageList`, `CopilotPromptPills`, `CopilotInputForm`, `types.ts`).
-   - **Total page layer reduction:** 3,820 lines $\rightarrow$ **1,477 lines** across all 16 page routes (**-61.3%**). Zero pages exceed 300 lines!
-3. **Record Files Sharding & Master Index (`.context/`):**
-   - Sharded `DECISIONS.md` (837 $\rightarrow$ **57 lines**) into 3 indexed volumes:
-     - `ADR_VOL1.md` (ADR-001 to ADR-015, ~168 lines)
-     - `ADR_VOL2.md` (ADR-016 to ADR-024, ~82 lines)
-     - `ADR_VOL3.md` (ADR-025 to ADR-034, ~105 lines)
-   - Created **`.context/INDEX.md`** as the master records registry.
-   - Streamlined `ARCHITECTURE.md` (291 lines) and `CODEBASE_MAP.md` (299 lines).
-4. **Automated Verification:**
-   - Ran `scripts/verify-bifurcation-pages.mjs` — passed all invariants and 300-line limits.
-   - Ran `cd web && npx tsc --noEmit` — 0 errors.
-   - Ran `cd web && npm run build` — Turbopack compiled all 33/33 routes successfully.
+## 📌 1. WHAT WAS ACCOMPLISHED IN THIS SESSION
+1. **81-Part Smooth Low-Poly Smart Scrambler Blender Model (`scripts/lowpoly/`):**
+   - Built an unmerged, modular smooth-with-sharp-edge-creases low-poly e-bike in Blender 5.2.2 LTS across 8 functional collections (`81` separate mesh objects, `37,094` evaluated triangles, `1.400 m` wheelbase, grounded at `Z=0`):
+     - `01_Chassis` (10), `02_Battery_Pack` (9), `03_Powertrain` (10), `04_HV_Electronics` (9), `05_Suspension` (9), `06_Wheels_Brakes` (12), `07_Cockpit_Controls` (10), `08_Bodywork_Lighting` (12).
+   - Tagged all 81 objects with glTF `extras` (`part_id`, `subsystem`, `title`, `spec`, `explode_vec` in glTF Y-up meters).
+   - Saved `/Users/parth/Desktop/Blender Projects/LowPoly_Smart_Scrambler.blend` and exported Draco-compressed unmerged `web/public/lowpoly_scrambler.glb` (`436.2 KB`, `81` nodes/meshes). Fixed knee-pad tank contour, tank-frame tunnel clearance, front fender/triple-clamp clearance, slotted brake calipers, and powertrain/battery clearances.
+2. **Interactive Three.js Homepage `/` & `/showcase` (`web/src/app/page.tsx`, `web/src/app/showcase/`, & `web/src/components/showcase/`):**
+   - Replaced the main homepage `/` (`web/src/app/page.tsx`) with `ShowcaseExperience` (`ssr: false` + `ErrorBoundary`), while keeping `/showcase` active as an alias and leaving `web/src/components/home/*` intact.
+   - Built 15 modular files (all `< 300` lines per ADR-034, max `275` lines) with `ssr: false` + `ErrorBoundary`, `ACESFilmicToneMapping`, `SRGBColorSpace`, `dpr={[1, 1.5]}`, procedural `<Lightformer>` `<Environment resolution={256}>`, and clean resource disposal.
+   - Wired **Lenis (`autoRaf: false`) + GSAP `gsap.ticker` + `ScrollTrigger`** (`useShowcaseScroll.ts`) and `gsap.matchMedia()` card reveal animations (`ShowcaseChaptersOverlay.tsx`).
+   - Kept `ShowcaseToolbar.tsx` (`Explode`, `X-Ray`, `Spin`, `Orbit`, `Parts`, `Disassembly` slider) and `ShowcasePartTree.tsx` in the codebase gated by `showStudioControls = false` in `ShowcaseExperience.tsx` (hidden by default).
+   - Tuned ghost opacity to `4%–5.5%` (`castShadow = false` on ghosted parts) and added scroll-driven Chapter `02` Top-Swap lift (`Battery_TopSwap_Lid`, `Battery_InnerCellCore`, `Body_ScramblerTank_*`) + improved left-rear 3/4 Chapter `02` camera framing (`[-2.38, 1.10, 0.96]`).
+   - Verified `tsc --noEmit`, `eslint src/app/showcase src/components/showcase`, `npm run build`, and live Chromium inspection on `http://localhost:3002/showcase` (currently serving cleanly on port `3002`).
+3. *(Prior session context preserved)* 3D Smart Scrambler Look-Dev Passes 6–8 & `/` Scroll World (`web/public/siep_scrambler_twin.glb`, `web/src/components/home/*`).
 
 ---
 
-## 📂 2. VERIFIED MODIFIED & CREATED FILES
-- **Page Routes Refactored:**
-  - `web/src/app/dashboard/page.tsx` (267 lines)
-  - `web/src/app/login/page.tsx` (142 lines)
-  - `web/src/app/contact/page.tsx` (59 lines)
-  - `web/src/app/log/page.tsx` (237 lines)
-  - `web/src/app/copilot/page.tsx` (166 lines)
-- **New Modular Components & Hooks:**
-  - `web/src/components/dashboard/hooks/` (`useDashboardData.ts`, `useDashboardNavigation.ts`, `useDashboardFilters.ts`, `useDashboardTaskActions.ts`, `useDashboardBackup.ts`, `index.ts`)
-  - `web/src/components/dashboard/layout/` (`DashboardTabContent.tsx`, `DashboardModalsHost.tsx`, `index.ts`)
-  - `web/src/components/login/` (`LoginHeroHeader.tsx`, `LoginFormCard.tsx`, `ForgotPinModal.tsx`, `index.ts`, `forgot/`)
-  - `web/src/components/contact/` (`types.ts`, `SupportAreasGrid.tsx`, `InquiryForm.tsx`, `KeyTeamContacts.tsx`, `CampusLocationBanner.tsx`, `index.ts`)
-  - `web/src/components/log/` (`useLogData.ts`, `LogModalsHost.tsx`, `index.ts`)
-  - `web/src/components/copilot/` (`types.ts`, `CopilotHeader.tsx`, `CopilotMessageList.tsx`, `CopilotPromptPills.tsx`, `CopilotInputForm.tsx`, `index.ts`)
-- **Documentation & Record System:**
-  - `.context/INDEX.md` (Master records catalog)
-  - `.context/DECISIONS.md` (Master ADR index)
-  - `.context/decisions/` (`ADR_VOL1.md`, `ADR_VOL2.md`, `ADR_VOL3.md`)
-  - `.context/ARCHITECTURE.md` (< 300 lines)
-  - `.context/CODEBASE_MAP.md` (< 300 lines)
-  - `scripts/verify-bifurcation-pages.mjs`
+## 📂 2. MODIFIED / KEY UNTRACKED FILES
+- **Low-Poly Blender Suite & Export:** `scripts/lowpoly/{lp_utils,build_core_parts,build_rolling_body,assemble_and_export}.py`, `web/public/lowpoly_scrambler.glb`, `/Users/parth/Desktop/Blender Projects/LowPoly_Smart_Scrambler.blend`
+- **Three.js `/showcase` Suite:** `web/src/app/showcase/page.tsx`, `web/src/components/showcase/{showcaseTypes,showcaseChapters,showcaseSceneLogic,useShowcaseScroll,LowPolyBikeModel,ShowcaseModel,ShowcaseCameraRig,ShowcaseLighting,ShowcaseLeaderLines,ShowcaseCanvas,ShowcaseToolbar,ShowcasePartTree,ShowcasePartInspector,ShowcaseChaptersOverlay,ShowcaseExperience}.ts(x)`
+- **Prior Uncommitted `/` Suite & Docs:** `scripts/add_scrambler_tank.py`, `scripts/lookdev_pass*.py`, `web/public/siep_scrambler_twin.glb`, `web/src/app/page.tsx`, `web/src/components/home/*`, `.context/HANDOVER.md`, `.context/DECISIONS.md`
 
 ---
 
-## ⚡ 3. VERIFICATION CHECKLIST FOR NEXT AGENT
-- [x] Run `node scripts/verify-bifurcation-pages.mjs` (All passes)
-- [x] Run `cd web && npx tsc --noEmit` (0 errors)
-- [x] Run `cd web && npm run build` (All 33 routes static & proxy compiled)
-- [ ] Deploy to Vercel production and confirm live status on `https://ridersbay.vercel.app`
+## ⚠️ 3. NOTES & PENDING CHECKS
+- **Pre-Existing Port 3000 Process:** An older `node` server (`PID 43929`) was already running on port `3000` prior to this session; restart it (`cd web && npm run build && npm run start -- -p 3000`) if viewing `/showcase` on port `3000`.
+- **Line-Count Note (ADR-034):** All `/showcase` files are `< 300` lines; earlier `/` files (`scramblerChapters.ts`, `ScramblerStoryOverlay.tsx`, `scramblerNodeMap.ts`) sit slightly over `300` lines.
+
+---
+
+## ⚡ 4. IMMEDIATE NEXT STEPS
+- [ ] Review `/showcase` interactively in browser (`http://localhost:3000/showcase` after restarting server on 3000, or `npm run dev`).
+- [ ] Optional: add a link to `/showcase` in `Navigation.tsx` / `/bike` once ready for public navigation.
+- [ ] Stage & commit curated changes (`scripts/lowpoly/*`, `web/public/lowpoly_scrambler.glb`, `web/src/app/showcase/*`, `web/src/components/showcase/*`, and `/` updates) when ready.

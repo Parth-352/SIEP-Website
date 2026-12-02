@@ -103,3 +103,13 @@
   - Zero pages in `web/src/app/` exceed 300 lines (maximum is `competition/page.tsx` at 283 lines).
   - Total page lines dropped from 3,820 to 1,477 (-61.3%).
   - Fast, modular developer & AI agent comprehension.
+
+---
+
+## 🧩 ADR-035: Persistent 3D Scrambler Scroll World (`/`) & Blender Look-Dev Twin Pipeline
+- **Date:** 2026-12-02 | **Status:** Accepted & Implemented
+- **Context:** The SIEP Smart Scrambler Blender digital twin completed geometry fixes (520 chain tangent + sprocket concentricity) and Look-Dev Passes 1–8 (`SIEP_LookDev_Pass8_Final.blend`), plus a custom sculpted faux-tank cowl assembly (`Tank_Shroud_Shell`, aluminum center spine strap, CNC billet inspection cap, rubber knee pads, amber pinstripes, and flank emblems).
+- **Decisions:**
+  1. **WebGL Export & Offline Draco:** Exported Draco-compressed `web/public/siep_scrambler_twin.glb` (`1.58 MB`) alongside local Draco decoders (`web/public/draco/`) and Chapter `00` fallback posters (`web/public/images/hero-poster-{desktop,mobile}.png`).
+  2. **Deterministic Native Scroll Architecture:** Replaced legacy `/` scene with `web/src/components/home/` implementing one persistent R3F `<Canvas>`, native `useScrollConductor.ts` (zero Lenis/GSAP), 7 weighted chapters (`00..06`) driving camera poses + mechanical reveals (`tank_cowl`, `body_lift`, hinged `battery_lid`, `battery_inner`, `scatter_shield`, `cable_cover_r`, `brake_out_r`, UV chain scroll), and offline `<Lightformer>` studio lighting (zero blue tint).
+  3. **Rulebook & UX Guards:** Preserved `/home-test` and `/bike`, accessible mirrored hotspot controls (`>=44px`), Day/Night Bay switcher, Free Orbit toggle, WebGL fallback poster, and reachable semantic footer.
