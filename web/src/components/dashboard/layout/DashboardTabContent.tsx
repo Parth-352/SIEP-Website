@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import { Task, WorkLog } from '@/lib/types';
+import { Task, WorkLog, UserProfile } from '@/lib/types';
 import { DashboardTab, MemberCredential } from '@/types/dashboard';
 import DashboardOverviewTab from '@/components/dashboard/DashboardOverviewTab';
 import TeamTasksTab from '@/components/dashboard/TeamTasksTab';
@@ -18,7 +18,7 @@ import { useDashboardFilters, useDashboardTaskActions } from '@/components/dashb
 export interface DashboardTabContentProps {
   activeTab: DashboardTab;
   setActiveTab: (tab: DashboardTab) => void;
-  user: any;
+  user: UserProfile;
   tier: number;
   isCore: boolean;
   isLead: boolean;
@@ -72,6 +72,7 @@ export default function DashboardTabContent({
       {/* Tab 1: Dashboard Overview */}
       {activeTab === 'dashboard' && (
         <DashboardOverviewTab
+          user={user}
           tasks={tasks}
           logs={logs}
           memberDomainIds={filters.memberDomainIds}
@@ -80,6 +81,7 @@ export default function DashboardTabContent({
           setActiveTab={setActiveTab}
           setSelectedSubsystemFilter={filters.setSelectedSubsystemFilter}
           setSpecialDeadlineFilter={filters.setSpecialDeadlineFilter}
+          handleOpenTaskDetail={handleOpenTaskDetail}
         />
       )}
 

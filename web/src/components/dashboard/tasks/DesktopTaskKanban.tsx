@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { TEAMS } from '@/lib/teams';
-import { Task, TaskStatus, UserProfile } from '@/lib/types';
+import { Task, TaskStatus, TeamId, UserProfile } from '@/lib/types';
 import { STATUS_COLUMNS, PRIORITY_BADGES } from '@/constants/dashboard';
 import { isTaskAssignedToUser } from '@/lib/taskMatching';
 import { formatRelativeDueDate } from '@/utils/dateUtils';
@@ -15,6 +15,7 @@ interface DesktopTaskKanbanProps {
   handleOpenTaskDetail: (task: Task) => void;
   handleMoveStatus: (e: React.MouseEvent, taskId: string, newStatus: TaskStatus) => void;
   user: UserProfile;
+  memberDomainIds?: TeamId[];
   isCoreAdmin: boolean;
   canApproveCompletion: boolean;
 }
@@ -27,6 +28,7 @@ export default function DesktopTaskKanban({
   handleOpenTaskDetail,
   handleMoveStatus,
   user,
+  memberDomainIds = [],
   isCoreAdmin,
   canApproveCompletion,
 }: DesktopTaskKanbanProps) {
@@ -79,6 +81,7 @@ export default function DesktopTaskKanban({
                     isTaskAssignedToMe
                   );
                   const dueInfo = formatRelativeDueDate(task.dueDate);
+                  const isDomainHighlighted = memberDomainIds.includes(task.teamId);
 
                   return (
                     <div
@@ -86,7 +89,11 @@ export default function DesktopTaskKanban({
                       draggable={canManageThisTask}
                       onDragStart={(e) => handleDragStart(e, task.id)}
                       onClick={() => handleOpenTaskDetail(task)}
-                      className="group bg-slate-50/50 hover:bg-white border border-slate-200 hover:border-orange-500 rounded-xl p-3.5 sm:p-4 shadow-2xs hover:shadow-md transition-all space-y-3 cursor-pointer relative"
+                      className={`group rounded-xl p-3.5 sm:p-4 shadow-2xs hover:shadow-md transition-all space-y-3 cursor-pointer relative border ${
+                        isDomainHighlighted || isTaskAssignedToMe
+                          ? 'bg-orange-50/40 hover:bg-white border-orange-300 border-l-4 border-l-orange-500 hover:border-orange-500'
+                          : 'bg-slate-50/50 hover:bg-white border-slate-200 hover:border-orange-500'
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span

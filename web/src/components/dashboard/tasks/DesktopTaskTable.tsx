@@ -1,11 +1,12 @@
 "use client";
 
 import React from 'react';
-import { Task, TaskStatus } from '@/lib/types';
+import { Task, TaskStatus, TeamId, UserProfile } from '@/lib/types';
 import { getMemberInitials, getAvatarColorClass } from '@/utils/avatarUtils';
 import { getDomainBadge } from '@/constants/dashboard';
 import { TASK_STATUS_META, getPriorityMeta } from '@/components/shared/statusConfig';
 import { formatShortDate } from '@/utils/dateUtils';
+import { isTaskAssignedToUser } from '@/lib/taskMatching';
 
 interface DesktopTaskTableProps {
   paginatedTasks: Task[];
@@ -19,6 +20,8 @@ interface DesktopTaskTableProps {
   setDesktopTablePage: React.Dispatch<React.SetStateAction<number>>;
   ITEMS_PER_PAGE: number;
   totalPages: number;
+  user?: UserProfile;
+  memberDomainIds?: TeamId[];
 }
 
 export default function DesktopTaskTable({
@@ -33,6 +36,8 @@ export default function DesktopTaskTable({
   setDesktopTablePage,
   ITEMS_PER_PAGE,
   totalPages,
+  user,
+  memberDomainIds = [],
 }: DesktopTaskTableProps) {
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
@@ -79,12 +84,19 @@ export default function DesktopTaskTable({
                 const priorityMeta = getPriorityMeta(task.priority);
                 const statusMeta = TASK_STATUS_META[task.status] || TASK_STATUS_META.todo;
                 const dueDateFormatted = task.dueDate ? formatShortDate(task.dueDate) : '—';
+                const isDomainHighlighted = memberDomainIds.includes(task.teamId);
+                const isAssignedHighlighted = user ? isTaskAssignedToUser(task, user) : false;
+                const highlighted = isDomainHighlighted || isAssignedHighlighted;
 
                 return (
                   <tr
                     key={task.id}
                     onClick={() => handleOpenTaskDetail(task)}
-                    className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
+                    className={`transition-colors cursor-pointer group ${
+                      highlighted
+                        ? 'bg-orange-50/40 hover:bg-orange-50/75 border-l-4 border-l-orange-500'
+                        : 'hover:bg-slate-50/80'
+                    }`}
                   >
                     <td className="py-3.5 pl-6 pr-3" onClick={(e) => e.stopPropagation()}>
                       <input
@@ -100,8 +112,20 @@ export default function DesktopTaskTable({
                       />
                     </td>
 
-                    <td className="py-3.5 px-3 font-semibold text-slate-900 group-hover:text-orange-600 transition-colors max-w-xs truncate">
-                      {task.title}
+                    <td className="py-3.5 px-3 font-semibold text-slate-900 group-hover:text-orange-600 transition-colors max-w-xs">
+                      <div className="flex items-center gap-2 truncate">
+                        <span className="truncate">{task.title}</span>
+                        {isAssignedHighlighted && (
+                          <span className="px-1.5 py-0.5 rounded bg-orange-500 text-white text-[9px] font-bold uppercase shrink-0">
+                            Assigned
+                          </span>
+                        )}
+                        {!isAssignedHighlighted && isDomainHighlighted && (
+                          <span className="px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-200 text-[9px] font-bold uppercase shrink-0">
+                            Your Domain
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     <td className="py-3.5 px-3">
@@ -238,44 +262,13 @@ export default function DesktopTaskTable({
       </div>
 
       <div className="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 font-sans">
-        <span>
-          Showing {desktopFilteredTasksCount > 0 ? (desktopTablePage - 1) * ITEMS_PER_PAGE + 1 : 0}–
-          {Math.min(desktopTablePage * ITEMS_PER_PAGE, desktopFilteredTasksCount)} of {desktopFilteredTasksCount} tasks
-        </span>
-
+        <span>Showing {desktopFilteredTasksCount > 0 ? (desktopTablePage - 1) * ITEMS_PER_PAGE + 1 : 0}–{Math.min(desktopTablePage * ITEMS_PER_PAGE, desktopFilteredTasksCount)} of {desktopFilteredTasksCount} tasks</span>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={desktopTablePage <= 1}
-            onClick={() => setDesktopTablePage((p) => Math.max(1, p - 1))}
-            className="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-          >
-            &lt;
-          </button>
-
+          <button type="button" disabled={desktopTablePage <= 1} onClick={() => setDesktopTablePage((p) => Math.max(1, p - 1))} className="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">&lt;</button>
           {Array.from({ length: totalPages }, (_, i) => i + 1).slice(0, 7).map((pg) => (
-            <button
-              key={pg}
-              type="button"
-              onClick={() => setDesktopTablePage(pg)}
-              className={`w-8 h-8 rounded-lg text-xs font-semibold flex items-center justify-center transition-all cursor-pointer ${
-                desktopTablePage === pg
-                  ? 'bg-[#0e131f] text-white shadow-xs'
-                  : 'border border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {pg}
-            </button>
+            <button key={pg} type="button" onClick={() => setDesktopTablePage(pg)} className={`w-8 h-8 rounded-lg text-xs font-semibold flex items-center justify-center transition-all cursor-pointer ${desktopTablePage === pg ? 'bg-[#0e131f] text-white shadow-xs' : 'border border-slate-200 text-slate-700 hover:bg-slate-50'}`}>{pg}</button>
           ))}
-
-          <button
-            type="button"
-            disabled={desktopTablePage >= totalPages}
-            onClick={() => setDesktopTablePage((p) => Math.min(totalPages, p + 1))}
-            className="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-          >
-            &gt;
-          </button>
+          <button type="button" disabled={desktopTablePage >= totalPages} onClick={() => setDesktopTablePage((p) => Math.min(totalPages, p + 1))} className="w-8 h-8 rounded-lg flex items-center justify-center border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">&gt;</button>
         </div>
       </div>
     </div>

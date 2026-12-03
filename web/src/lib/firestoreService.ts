@@ -38,6 +38,7 @@ export async function getFirestoreTasks(teamId?: TeamId | string): Promise<Task[
         blockerReason: data.blockerReason || '',
         createdBy: data.createdBy || undefined,
         createdByEmail: data.createdByEmail || undefined,
+        assignedAt: data.assignedAt ? Number(data.assignedAt) : (data.createdAt || Date.now()),
         lastReminderAt: data.lastReminderAt ? Number(data.lastReminderAt) : undefined,
         lastNotifiedStatus: (data.lastNotifiedStatus || undefined) as TaskStatus | undefined,
       });
@@ -77,6 +78,7 @@ export async function saveFirestoreTask(task: Task): Promise<boolean> {
       blockerReason: task.blockerReason || '',
       createdBy: task.createdBy || null,
       createdByEmail: task.createdByEmail || null,
+      assignedAt: task.assignedAt || task.createdAt || Date.now(),
       lastReminderAt: task.lastReminderAt || null,
       lastNotifiedStatus: task.lastNotifiedStatus || null,
     }, { merge: true });

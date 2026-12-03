@@ -68,13 +68,16 @@ export function useDashboardFilters({
   // Dedicated memo for all tasks assigned to the current member (including cross-squad deliverables)
   const myAssignedTasks = useMemo(() => {
     if (!user) return [];
-    return tasks.filter((t) => {
+    const list = tasks.filter((t) => {
       if (!isTaskAssignedToUser(t, user)) return false;
       if (isCoreAdmin && domainViewScope === 'assigned' && memberDomainIds.length > 0) {
         return memberDomainIds.includes(t.teamId) || isTaskAssignedToUser(t, user);
       }
       return true;
     });
+    return list.sort(
+      (a, b) => Math.max(b.assignedAt || 0, b.createdAt || 0) - Math.max(a.assignedAt || 0, a.createdAt || 0)
+    );
   }, [tasks, user, isCoreAdmin, domainViewScope, memberDomainIds]);
 
   const myAssignedCount = myAssignedTasks.length;
@@ -190,7 +193,9 @@ export function useDashboardFilters({
         }
       }
       return true;
-    });
+    }).sort(
+      (a, b) => Math.max(b.assignedAt || 0, b.createdAt || 0) - Math.max(a.assignedAt || 0, a.createdAt || 0)
+    );
   }, [
     tasks,
     selectedSubsystemFilter,

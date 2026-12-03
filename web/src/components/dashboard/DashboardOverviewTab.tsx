@@ -2,15 +2,18 @@
 
 import React, { useMemo } from 'react';
 import { TEAMS_LIST } from '@/lib/teams';
-import { Task, WorkLog, TeamId } from '@/lib/types';
+import { Task, WorkLog, TeamId, UserProfile } from '@/lib/types';
 import { DashboardTab, SpecialDeadlineFilter } from '@/types/dashboard';
 import { getDomainBadge } from '@/constants/dashboard';
+import { isTaskAssignedToUser } from '@/lib/taskMatching';
 
 import OperationsBanner from './OperationsBanner';
 import StatCard from './StatCard';
 import OverviewActivityCard from './OverviewActivityCard';
+import OverviewRecentTasksCard from './OverviewRecentTasksCard';
 
 interface DashboardOverviewTabProps {
+  user?: UserProfile | null;
   tasks: Task[];
   logs: WorkLog[];
   memberDomainIds: TeamId[];
@@ -19,16 +22,34 @@ interface DashboardOverviewTabProps {
   setActiveTab: (tab: DashboardTab) => void;
   setSelectedSubsystemFilter: (filter: string) => void;
   setSpecialDeadlineFilter: (filter: SpecialDeadlineFilter) => void;
+  handleOpenTaskDetail?: (task: Task) => void;
 }
 
 export default function DashboardOverviewTab({
+  user = null,
   tasks,
   logs,
   memberDomainIds,
+  isCore,
+  isLead,
   setActiveTab,
   setSelectedSubsystemFilter,
   setSpecialDeadlineFilter,
+  handleOpenTaskDetail,
 }: DashboardOverviewTabProps) {
+  const hasLeadAccess = Boolean(
+    isCore || isLead || user?.isCore || user?.isLead || (user?.tier && user.tier <= 2)
+  );
+
+  // Leads see full global KPIs; regular members see their domains + tasks directly assigned to them
+  const scopedDashboardTasks = useMemo(() => {
+    if (hasLeadAccess) return tasks;
+    return tasks.filter(
+      (t) =>
+        memberDomainIds.includes(t.teamId) ||
+        (user ? isTaskAssignedToUser(t, user) : false)
+    );
+  }, [tasks, hasLeadAccess, memberDomainIds, user]);
   // Pin member's assigned squads first on BOTH Mobile and Desktop
   const prioritizedTeams = useMemo(() => {
     return [...TEAMS_LIST]
@@ -42,27 +63,27 @@ export default function DashboardOverviewTab({
       });
   }, [memberDomainIds]);
 
-  const totalTasksCount = tasks.length;
+  const totalTasksCount = scopedDashboardTasks.length;
   const inProgressTasksCount = useMemo(
-    () => tasks.filter((t) => t.status === 'in_progress').length,
-    [tasks]
+    () => scopedDashboardTasks.filter((t) => t.status === 'in_progress').length,
+    [scopedDashboardTasks]
   );
   const completedTasksCount = useMemo(
-    () => tasks.filter((t) => t.status === 'done').length,
-    [tasks]
+    () => scopedDashboardTasks.filter((t) => t.status === 'done').length,
+    [scopedDashboardTasks]
   );
 
   const overdueCount = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    return tasks.filter((t) => {
+    return scopedDashboardTasks.filter((t) => {
       if (t.status === 'done' || !t.dueDate) return false;
       const parts = t.dueDate.split('-');
       if (parts.length !== 3) return false;
       const due = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 23, 59, 59);
       return due.getTime() < today.getTime();
     }).length;
-  }, [tasks]);
+  }, [scopedDashboardTasks]);
 
   const jumpToTasks = (filter: SpecialDeadlineFilter) => {
     setSelectedSubsystemFilter('all');
@@ -129,6 +150,19 @@ export default function DashboardOverviewTab({
           onClick={() => jumpToTasks('overdue')}
         />
       </div>
+
+      {/* Recent Assigned Tasks (Newest Assigned First; Leads see all squads) */}
+      <OverviewRecentTasksCard
+        tasks={tasks}
+        user={user}
+        hasLeadAccess={hasLeadAccess}
+        memberDomainIds={memberDomainIds}
+        onOpenTaskDetail={(t) => {
+          if (handleOpenTaskDetail) handleOpenTaskDetail(t);
+          else jumpToTasks('all');
+        }}
+        onViewAllTasks={() => jumpToTasks('all')}
+      />
 
       {/* Unified 2-Column Content: Squad Progress & Recent Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">

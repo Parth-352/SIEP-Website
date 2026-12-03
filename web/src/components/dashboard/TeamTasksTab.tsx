@@ -163,6 +163,8 @@ export default function TeamTasksTab({
         setAssignedToMeOnly={setAssignedToMeOnly}
         availableSquads={availableSquads}
         visibleMobileTasks={visibleMobileTasks}
+        user={user}
+        memberDomainIds={memberDomainIds}
         canApproveCompletion={canApproveCompletion}
         handleOpenTaskDetail={handleOpenTaskDetail}
         handleMoveStatus={handleMoveStatus}
@@ -238,6 +240,8 @@ export default function TeamTasksTab({
             setDesktopTablePage={setDesktopTablePage}
             ITEMS_PER_PAGE={ITEMS_PER_PAGE}
             totalPages={totalPages}
+            user={user}
+            memberDomainIds={memberDomainIds}
           />
         ) : (
           <DesktopTaskKanban
@@ -248,6 +252,7 @@ export default function TeamTasksTab({
             handleOpenTaskDetail={handleOpenTaskDetail}
             handleMoveStatus={handleMoveStatus}
             user={user}
+            memberDomainIds={memberDomainIds}
             isCoreAdmin={isCoreAdmin}
             canApproveCompletion={canApproveCompletion}
           />

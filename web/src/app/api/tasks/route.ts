@@ -108,6 +108,7 @@ export async function POST(request: NextRequest) {
       blockerReason: '',
       createdBy: session.name || session.email || 'Team Member',
       createdByEmail: (session.email || '').toLowerCase().trim(),
+      assignedAt: now,
       lastReminderAt: initialStatus === 'done' ? undefined : now,
       lastNotifiedStatus: initialStatus,
     });
@@ -214,6 +215,7 @@ export async function PATCH(request: NextRequest) {
       patchUpdates.lastReminderAt = now;
       patchUpdates.lastNotifiedStatus = nextStatus;
     } else if (newlyAddedAssignees.length > 0 && nextStatus !== 'done') {
+      patchUpdates.assignedAt = now;
       patchUpdates.lastReminderAt = now;
     }
 

@@ -1,8 +1,8 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { UserProfile, TeamId, UserRole } from '@/lib/types';
-import { TEAMS, getTeamByEmail, getTeamById } from '@/lib/teams';
+import { UserProfile, TeamId } from '@/lib/types';
+import { TEAMS, getTeamByEmail } from '@/lib/teams';
 import {
   getMemberByEmail,
   isMemberCore,
@@ -10,7 +10,12 @@ import {
   getMemberTier,
 } from '@/lib/members';
 import { auth, isFirebaseConfigured } from '@/lib/firebase';
-import { encodeSession, SESSION_COOKIE_NAME } from '@/lib/session';
+import {
+  AUTH_STORAGE_KEY as STORAGE_KEY,
+  fetchSyncedMemberUpdates,
+  getSavedUser,
+  syncSessionCookie,
+} from '@/lib/authProfileSync';
 import { 
   signInWithEmailAndPassword, 
   signOut as fbSignOut, 
@@ -45,53 +50,6 @@ const AuthContext = createContext<AuthContextType>({
   logout: async () => {},
   updateUserProfile: async () => {},
 });
-
-const STORAGE_KEY = 'siep_auth_user_v2';
-
-function syncSessionCookie(profile: UserProfile | null) {
-  if (typeof document === 'undefined') return;
-  if (profile) {
-    document.cookie = `${SESSION_COOKIE_NAME}=${encodeSession(profile)}; path=/; max-age=2592000; SameSite=Lax;`;
-  } else {
-    document.cookie = `${SESSION_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax;`;
-  }
-}
-
-function getSavedUser(): UserProfile | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('siep_auth_user_v1');
-    if (!saved) return null;
-    const profile = JSON.parse(saved) as UserProfile;
-
-    // Re-verify against authoritative roster while preserving dynamic leadership promotions
-    const member = getMemberByEmail(profile.email);
-    if (member) {
-      profile.displayName = profile.displayName || member.name;
-      profile.photoUrl = profile.photoUrl || member.photoUrl || undefined;
-      profile.isCore = Boolean(profile.isCore !== undefined ? profile.isCore : member.isCore);
-      profile.isLead = Boolean(profile.isLead !== undefined ? profile.isLead : member.isLead);
-      profile.tier = (profile.tier || getMemberTier(member.email) || (profile.isCore ? 1 : profile.isLead ? 2 : 3)) as 1 | 2 | 3;
-      profile.role = profile.isCore ? 'admin' : 'team';
-      profile.teamId = profile.teamId || member.teamId;
-      profile.secondaryTeams = profile.secondaryTeams?.length ? profile.secondaryTeams : (member.secondaryTeams || []);
-      profile.teamName = TEAMS[profile.teamId]?.name || TEAMS[member.teamId]?.name || 'SIEP Squad';
-      profile.memberId = profile.memberId || member.id;
-    } else if (profile.teamId) {
-      const canonicalTeam = getTeamById(profile.teamId);
-      if (canonicalTeam) {
-        profile.role = canonicalTeam.role;
-        profile.teamName = canonicalTeam.name;
-      }
-    }
-
-    syncSessionCookie(profile);
-    return profile;
-  } catch (e) {
-    console.error('Error reading auth from storage', e);
-    return null;
-  }
-}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(getSavedUser);
@@ -133,45 +91,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Synchronize profile updates (displayName, photoUrl) from server / Firestore
+  // Synchronize profile updates AND dynamic Lead/Core/domain authority from Firestore
   useEffect(() => {
     if (!user?.email) return;
     let isMounted = true;
-    fetch('/api/profile')
-      .then((res) => res.json())
-      .then((data) => {
-        if (!isMounted || !data.success || !data.profiles) return;
-        const myProfile = data.profiles[user.email.toLowerCase().trim()];
-        if (myProfile) {
-          setUser((prev) => {
-            if (!prev) return null;
-            const needsUpdate =
-              (myProfile.displayName && myProfile.displayName !== prev.displayName) ||
-              (myProfile.photoUrl !== undefined && myProfile.photoUrl !== prev.photoUrl);
-            if (needsUpdate) {
-              const updated: UserProfile = {
-                ...prev,
-                ...(myProfile.displayName ? { displayName: myProfile.displayName } : {}),
-                ...(myProfile.photoUrl !== undefined ? { photoUrl: myProfile.photoUrl } : {}),
-              };
-              try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-                syncSessionCookie(updated);
-              } catch (e) {
-                console.warn('Storage sync error:', e);
-              }
-              return updated;
-            }
-            return prev;
-          });
+    fetchSyncedMemberUpdates(user)
+      .then((updated) => {
+        if (!isMounted || !updated) return;
+        setUser(updated);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+          syncSessionCookie(updated);
+        } catch (e) {
+          console.warn('Storage sync error:', e);
         }
       })
-      .catch((err) => console.warn('Could not sync user profile:', err));
+      .catch(() => {});
 
     return () => {
       isMounted = false;
     };
-  }, [user?.email]);
+  }, [user]);
 
   // Login handler
   async function login(email: string, pass: string): Promise<{ success: boolean; error?: string }> {

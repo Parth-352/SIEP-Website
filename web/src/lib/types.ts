@@ -141,6 +141,7 @@ export interface Task {
   blockerReason?: string;
   createdBy?: string;
   createdByEmail?: string;
+  assignedAt?: number;
   lastReminderAt?: number;
   lastNotifiedStatus?: TaskStatus;
 }

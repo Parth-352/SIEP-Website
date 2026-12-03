@@ -9,6 +9,8 @@ import { formatShortDueDate } from '@/utils/dateUtils';
 
 interface MobileTaskCardProps {
   task: Task;
+  isDomainHighlighted?: boolean;
+  isAssignedHighlighted?: boolean;
   canApproveCompletion: boolean;
   onOpenDetail: (task: Task) => void;
   onMoveStatus: (e: React.MouseEvent, taskId: string, newStatus: TaskStatus) => void;
@@ -16,6 +18,8 @@ interface MobileTaskCardProps {
 
 export default function MobileTaskCard({
   task,
+  isDomainHighlighted = false,
+  isAssignedHighlighted = false,
   canApproveCompletion,
   onOpenDetail,
   onMoveStatus,
@@ -24,17 +28,32 @@ export default function MobileTaskCard({
   const domainBadge = getDomainBadge(task.teamId);
   const priorityMeta = getPriorityMeta(task.priority);
   const dueDateText = formatShortDueDate(task.dueDate);
+  const highlighted = isDomainHighlighted || isAssignedHighlighted;
 
   return (
     <div
       onClick={() => onOpenDetail(task)}
-      className="bg-white border border-slate-200/80 rounded-2xl p-3.5 shadow-2xs hover:border-orange-400 hover:shadow-xs transition-all cursor-pointer active:scale-[0.99] space-y-2.5"
+      className={`rounded-2xl p-3.5 shadow-2xs hover:border-orange-400 hover:shadow-xs transition-all cursor-pointer active:scale-[0.99] space-y-2.5 border ${
+        highlighted
+          ? 'bg-orange-50/35 border-orange-300 border-l-4 border-l-orange-500'
+          : 'bg-white border-slate-200/80'
+      }`}
     >
       <div className="flex items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
           <span className={`px-2 py-0.5 rounded-lg text-[10px] font-sans font-bold uppercase tracking-wider border shrink-0 ${domainBadge.bg}`}>
             {domainBadge.code}
           </span>
+          {isAssignedHighlighted && (
+            <span className="px-1.5 py-0.5 rounded bg-orange-500 text-white text-[9px] font-bold uppercase shrink-0">
+              Assigned
+            </span>
+          )}
+          {!isAssignedHighlighted && isDomainHighlighted && (
+            <span className="px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-200 text-[9px] font-bold uppercase shrink-0">
+              Your Domain
+            </span>
+          )}
           <h4 className="text-sm font-sans font-bold text-slate-900 truncate">
             {task.title}
           </h4>

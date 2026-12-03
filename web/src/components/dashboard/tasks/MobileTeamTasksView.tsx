@@ -1,9 +1,10 @@
 "use client";
 
 import React from 'react';
-import { Task, TaskStatus } from '@/lib/types';
+import { Task, TaskStatus, TeamId, UserProfile } from '@/lib/types';
 import { STATUS_COLUMNS } from '@/constants/dashboard';
 import { TASK_STATUS_META } from '@/components/shared/statusConfig';
+import { isTaskAssignedToUser } from '@/lib/taskMatching';
 import OperationsBanner from '../OperationsBanner';
 import MobileTaskCard from './MobileTaskCard';
 
@@ -23,6 +24,8 @@ interface MobileTeamTasksViewProps {
   setAssignedToMeOnly: (val: boolean) => void;
   availableSquads: { id: string; shortName: string; name: string }[];
   visibleMobileTasks: Task[];
+  user?: UserProfile;
+  memberDomainIds?: TeamId[];
   canApproveCompletion: boolean;
   handleOpenTaskDetail: (task: Task) => void;
   handleMoveStatus: (e: React.MouseEvent, taskId: string, newStatus: TaskStatus) => void;
@@ -44,6 +47,8 @@ export default function MobileTeamTasksView({
   setAssignedToMeOnly,
   availableSquads,
   visibleMobileTasks,
+  user,
+  memberDomainIds = [],
   canApproveCompletion,
   handleOpenTaskDetail,
   handleMoveStatus,
@@ -221,6 +226,8 @@ export default function MobileTeamTasksView({
             <MobileTaskCard
               key={task.id}
               task={task}
+              isDomainHighlighted={memberDomainIds.includes(task.teamId)}
+              isAssignedHighlighted={user ? isTaskAssignedToUser(task, user) : false}
               canApproveCompletion={canApproveCompletion}
               onOpenDetail={handleOpenTaskDetail}
               onMoveStatus={handleMoveStatus}

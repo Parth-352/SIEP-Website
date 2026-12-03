@@ -74,6 +74,7 @@ export function normalizeTask(rawInput: Partial<Task> | Record<string, unknown> 
     blockerReason: String(raw.blockerReason || ''),
     createdBy: raw.createdBy ? String(raw.createdBy) : undefined,
     createdByEmail: raw.createdByEmail ? String(raw.createdByEmail) : undefined,
+    assignedAt: raw.assignedAt ? Number(raw.assignedAt) : Number(raw.createdAt || Date.now()),
     lastReminderAt: raw.lastReminderAt ? Number(raw.lastReminderAt) : undefined,
     lastNotifiedStatus: (raw.lastNotifiedStatus as Task['status']) || undefined,
   };
