@@ -103,6 +103,7 @@ export default function DashboardTabContent({
           setSelectedSubsystemFilter={filters.setSelectedSubsystemFilter}
           assignedToMeOnly={filters.assignedToMeOnly}
           setAssignedToMeOnly={filters.setAssignedToMeOnly}
+          myAssignedTasks={filters.myAssignedTasks}
           myAssignedCount={filters.myAssignedCount}
           specialDeadlineFilter={filters.specialDeadlineFilter}
           setSpecialDeadlineFilter={filters.setSpecialDeadlineFilter}

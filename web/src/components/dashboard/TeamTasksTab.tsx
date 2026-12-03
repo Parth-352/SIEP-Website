@@ -4,7 +4,6 @@ import React, { useState, useMemo } from 'react';
 import { TEAMS_LIST } from '@/lib/teams';
 import { Task, TaskStatus, TeamId, UserProfile } from '@/lib/types';
 import { SpecialDeadlineFilter } from '@/types/dashboard';
-import { isTaskAssignedToUser } from '@/lib/taskMatching';
 import OperationsBanner from './OperationsBanner';
 import MobileTeamTasksView from './tasks/MobileTeamTasksView';
 import DesktopTaskControls, { DesktopTaskFilterPill } from './tasks/DesktopTaskControls';
@@ -19,6 +18,7 @@ interface TeamTasksTabProps {
   setDomainViewScope: (scope: 'assigned' | 'all') => void;
   tasks: Task[];
   filteredTasks: Task[];
+  myAssignedTasks?: Task[];
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   selectedPriorityFilter: string;
@@ -49,6 +49,8 @@ export default function TeamTasksTab({
   domainViewScope,
   setDomainViewScope,
   filteredTasks,
+  myAssignedTasks = [],
+  myAssignedCount,
   searchQuery,
   setSearchQuery,
   selectedPriorityFilter,
@@ -99,21 +101,31 @@ export default function TeamTasksTab({
     [filteredTasks]
   );
 
-  const scopedMyCount = useMemo(
-    () => filteredTasks.filter((t) => isTaskAssignedToUser(t, user)).length,
-    [filteredTasks, user]
-  );
-
+  // Website 'My Tasks' pill shows ALL tasks assigned to the user (across any domain), synced 1:1 with Mobile 'Assigned'
   const desktopFilteredTasks = useMemo(() => {
+    if (desktopFilterPill === 'my') {
+      const q = searchQuery.trim().toLowerCase();
+      return myAssignedTasks.filter((t) => {
+        if (selectedPriorityFilter !== 'all' && t.priority !== selectedPriorityFilter) return false;
+        if (q) {
+          const hit =
+            t.title.toLowerCase().includes(q) ||
+            (t.description || '').toLowerCase().includes(q) ||
+            t.teamId.toLowerCase().includes(q) ||
+            (t.assignedMembers || []).some((m) => m.toLowerCase().includes(q));
+          if (!hit) return false;
+        }
+        return true;
+      });
+    }
     return filteredTasks.filter((t) => {
-      if (desktopFilterPill === 'my') return isTaskAssignedToUser(t, user);
       if (desktopFilterPill === 'todo') return t.status === 'todo';
       if (desktopFilterPill === 'in_progress') return t.status === 'in_progress';
       if (desktopFilterPill === 'review') return t.status === 'review';
       if (desktopFilterPill === 'done') return t.status === 'done';
       return true;
     });
-  }, [filteredTasks, desktopFilterPill, user]);
+  }, [filteredTasks, myAssignedTasks, desktopFilterPill, searchQuery, selectedPriorityFilter]);
 
   const ITEMS_PER_PAGE = 8;
   const totalPages = Math.max(1, Math.ceil(desktopFilteredTasks.length / ITEMS_PER_PAGE));
@@ -207,7 +219,7 @@ export default function TeamTasksTab({
           setDesktopFilterPill={handleSelectStagePill}
           setDesktopTablePage={setDesktopTablePage}
           totalTasksCount={filteredTasks.length}
-          myAssignedCount={scopedMyCount}
+          myAssignedCount={myAssignedCount}
           todoCount={statusCounts.todo}
           inProgressCount={statusCounts.in_progress}
           reviewCount={statusCounts.review}

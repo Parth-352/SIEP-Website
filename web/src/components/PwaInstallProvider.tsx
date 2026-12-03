@@ -60,6 +60,17 @@ export function PwaInstallProvider({ children }: { children: React.ReactNode }) 
   const [showBanner, setShowBanner] = useState(false);
 
   useEffect(() => {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .register('/sw.js', { updateViaCache: 'none' })
+        .then((reg) => reg.update().catch(() => {}))
+        .catch((err) => {
+          console.warn('PWA service worker registration notice:', err);
+        });
+    }
+  }, []);
+
+  useEffect(() => {
     // 1. Check if already running in standalone PWA mode
     const standalone = checkIsStandalone();
 
@@ -90,14 +101,7 @@ export function PwaInstallProvider({ children }: { children: React.ReactNode }) 
     const isSafari = /Safari/.test(ua) && !/CriOS|FxiOS|Chrome/.test(ua);
     setIsIOS(isIosDevice);
 
-    // 3. Register Service Worker in production
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch((err) => {
-        console.warn('PWA service worker registration notice:', err);
-      });
-    }
-
-    // 4. Capture native beforeinstallprompt (Chromium / Android)
+    // 3. Capture native beforeinstallprompt (Chromium / Android)
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e);

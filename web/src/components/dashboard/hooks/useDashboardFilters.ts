@@ -3,7 +3,7 @@
 import { useState, useMemo } from 'react';
 import { Task, TeamId, TaskStatus, UserProfile } from '@/lib/types';
 import { SpecialDeadlineFilter, DashboardTab } from '@/types/dashboard';
-import { getMemberByEmail, isMemberCore, isMemberLead } from '@/lib/members';
+import { getMemberByEmail } from '@/lib/members';
 import { isTaskAssignedToUser } from '@/lib/taskMatching';
 
 interface UseDashboardFiltersOptions {
@@ -17,26 +17,10 @@ interface UseDashboardFiltersOptions {
 export function useDashboardFilters({
   user,
   tasks,
-  activeTab,
   isCoreAdmin,
-  hasLeadAccess,
 }: UseDashboardFiltersOptions) {
-  const canViewAllSquads = Boolean(
-    isCoreAdmin ||
-    hasLeadAccess ||
-    user?.isLead ||
-    user?.isCore ||
-    (user?.tier && user.tier <= 2) ||
-    user?.role === 'admin' ||
-    (user?.email && (isMemberCore(user.email) || isMemberLead(user.email)))
-  );
+  const [domainViewScope, setDomainViewScope] = useState<'assigned' | 'all'>('assigned');
 
-  // Domain view scope for Team Tasks ('assigned' = member's squads only; 'all' = all 8 squads)
-  // Core Leadership & all Squad Leads oversee all squads on the main task board by default.
-  const [domainViewScopeOverride, setDomainViewScope] = useState<'assigned' | 'all' | null>(null);
-  const domainViewScope: 'assigned' | 'all' = domainViewScopeOverride ?? (canViewAllSquads ? 'all' : 'assigned');
-
-  // Search and filter states
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSubsystemFilter, setSelectedSubsystemFilter] = useState<string>('all');
   const [selectedPriorityFilter, setSelectedPriorityFilter] = useState<string>('all');
@@ -48,37 +32,31 @@ export function useDashboardFilters({
   const memberDomainIds: TeamId[] = useMemo(() => {
     if (!user) return [];
     const list: TeamId[] = [user.teamId];
-    if (user.secondaryTeams && Array.isArray(user.secondaryTeams)) {
+    if (Array.isArray(user.secondaryTeams)) {
       user.secondaryTeams.forEach((t: TeamId) => {
-        if (!list.includes(t)) list.push(t);
+        if (t && !list.includes(t)) list.push(t);
       });
     }
     const member = getMemberByEmail(user.email);
     if (member) {
       if (!list.includes(member.teamId)) list.push(member.teamId);
-      if (member.secondaryTeams && Array.isArray(member.secondaryTeams)) {
+      if (Array.isArray(member.secondaryTeams)) {
         member.secondaryTeams.forEach((t: TeamId) => {
-          if (!list.includes(t)) list.push(t);
+          if (t && !list.includes(t)) list.push(t);
         });
       }
     }
     return list;
   }, [user]);
 
-  // Dedicated memo for all tasks assigned to the current member (including cross-squad deliverables)
+  const sortLatestAssignedFirst = (a: Task, b: Task) =>
+    Math.max(b.assignedAt || 0, b.createdAt || 0) - Math.max(a.assignedAt || 0, a.createdAt || 0);
+
+  // My Tasks (Website 'My Tasks' button & Mobile 'Assigned' tab): ONLY tasks assigned directly to user across ANY domain
   const myAssignedTasks = useMemo(() => {
     if (!user) return [];
-    const list = tasks.filter((t) => {
-      if (!isTaskAssignedToUser(t, user)) return false;
-      if (isCoreAdmin && domainViewScope === 'assigned' && memberDomainIds.length > 0) {
-        return memberDomainIds.includes(t.teamId) || isTaskAssignedToUser(t, user);
-      }
-      return true;
-    });
-    return list.sort(
-      (a, b) => Math.max(b.assignedAt || 0, b.createdAt || 0) - Math.max(a.assignedAt || 0, a.createdAt || 0)
-    );
-  }, [tasks, user, isCoreAdmin, domainViewScope, memberDomainIds]);
+    return tasks.filter((t) => isTaskAssignedToUser(t, user)).sort(sortLatestAssignedFirst);
+  }, [tasks, user]);
 
   const myAssignedCount = myAssignedTasks.length;
 
@@ -92,7 +70,19 @@ export function useDashboardFilters({
     return { todo, inProgress, review, done, total, completionPct };
   }, [myAssignedTasks]);
 
-  // Actionable Deadlines & Review Counts
+  // Team Tasks Scope: STRICTLY user's own domain(s) only, newest assigned on top
+  const domainScopedTasks = useMemo(() => {
+    if (!user) return [];
+    const nonCoreDomains: TeamId[] = memberDomainIds.filter((d) => d !== 'core');
+    const visible =
+      nonCoreDomains.length > 0
+        ? tasks.filter((t) => nonCoreDomains.includes(t.teamId))
+        : isCoreAdmin || user.teamId === 'core'
+        ? tasks
+        : [];
+    return [...visible].sort(sortLatestAssignedFirst);
+  }, [tasks, user, memberDomainIds, isCoreAdmin]);
+
   const { overdueTasksList, dueThisWeekTasksList, underReviewTasksList } = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -102,57 +92,28 @@ export function useDashboardFilters({
     const dueThisWeek: Task[] = [];
     const review: Task[] = [];
 
-    tasks.forEach((t) => {
+    domainScopedTasks.forEach((t) => {
       if (t.status === 'review') review.push(t);
       if (t.status !== 'done' && t.dueDate) {
         const parts = t.dueDate.split('-');
         if (parts.length === 3) {
           const target = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 23, 59, 59);
-          if (target.getTime() < today.getTime()) {
-            overdue.push(t);
-          } else if (target.getTime() <= nextWeek.getTime()) {
-            dueThisWeek.push(t);
-          }
+          if (target.getTime() < today.getTime()) overdue.push(t);
+          else if (target.getTime() <= nextWeek.getTime()) dueThisWeek.push(t);
         }
       }
     });
 
-    return {
-      overdueTasksList: overdue,
-      dueThisWeekTasksList: dueThisWeek,
-      underReviewTasksList: review,
-    };
-  }, [tasks]);
+    return { overdueTasksList: overdue, dueThisWeekTasksList: dueThisWeek, underReviewTasksList: review };
+  }, [domainScopedTasks]);
 
-  // Filtered Tasks computation
+  // Filtered Team Tasks (strictly domain-scoped on ALL tabs so badge counts match 1:1)
   const filteredTasks = useMemo(() => {
-    return tasks.filter((task) => {
-      // Assigned to me filter
-      if (assignedToMeOnly && user) {
-        if (!isTaskAssignedToUser(task, user)) return false;
-      }
-      // Domain-scoped filtering for Team Tasks
-      // Leads/Core in 'all' scope see every squad's assigned tasks; members see their squads, tasks assigned to them, or tasks they created
-      if ((activeTab === 'team_tasks' || activeTab === 'kanban') && !assignedToMeOnly) {
-        if (!canViewAllSquads || domainViewScope === 'assigned') {
-          const isDirectlyAssigned = user ? isTaskAssignedToUser(task, user) : false;
-          const isCreator = Boolean(
-            user?.email && task.createdByEmail && task.createdByEmail.toLowerCase() === user.email.toLowerCase().trim()
-          );
-          if (!memberDomainIds.includes(task.teamId) && !isDirectlyAssigned && !isCreator) {
-            return false;
-          }
-        }
-      }
-      // Subsystem filter
-      if (!assignedToMeOnly && selectedSubsystemFilter !== 'all' && task.teamId !== selectedSubsystemFilter) {
-        return false;
-      }
-      // Priority filter
-      if (selectedPriorityFilter !== 'all' && task.priority !== selectedPriorityFilter) {
-        return false;
-      }
-      // Special Deadline / Actionable KPI filter
+    return domainScopedTasks.filter((task) => {
+      if (assignedToMeOnly && user && !isTaskAssignedToUser(task, user)) return false;
+      if (!assignedToMeOnly && selectedSubsystemFilter !== 'all' && task.teamId !== selectedSubsystemFilter) return false;
+      if (selectedPriorityFilter !== 'all' && task.priority !== selectedPriorityFilter) return false;
+
       if (specialDeadlineFilter === 'overdue') {
         if (task.status === 'done' || !task.dueDate) return false;
         const parts = task.dueDate.split('-');
@@ -170,16 +131,15 @@ export function useDashboardFilters({
         const nextWeek = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
         const target = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 23, 59, 59);
         if (target.getTime() < today.getTime() || target.getTime() > nextWeek.getTime()) return false;
-      } else if (specialDeadlineFilter === 'review') {
-        if (task.status !== 'review') return false;
-      } else if (specialDeadlineFilter === 'todo') {
-        if (task.status !== 'todo') return false;
-      } else if (specialDeadlineFilter === 'in_progress') {
-        if (task.status !== 'in_progress') return false;
-      } else if (specialDeadlineFilter === 'done') {
-        if (task.status !== 'done') return false;
+      } else if (
+        specialDeadlineFilter === 'review' ||
+        specialDeadlineFilter === 'todo' ||
+        specialDeadlineFilter === 'in_progress' ||
+        specialDeadlineFilter === 'done'
+      ) {
+        if (task.status !== specialDeadlineFilter) return false;
       }
-      // Search query
+
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const titleMatch = task.title.toLowerCase().includes(q);
@@ -188,26 +148,18 @@ export function useDashboardFilters({
           ? task.assignedMembers.some((m) => m.toLowerCase().includes(q))
           : String(task.assignedMembers || '').toLowerCase().includes(q);
         const teamMatch = (task.teamId || '').toLowerCase().includes(q);
-        if (!titleMatch && !descMatch && !memberMatch && !teamMatch) {
-          return false;
-        }
+        if (!titleMatch && !descMatch && !memberMatch && !teamMatch) return false;
       }
       return true;
-    }).sort(
-      (a, b) => Math.max(b.assignedAt || 0, b.createdAt || 0) - Math.max(a.assignedAt || 0, a.createdAt || 0)
-    );
+    });
   }, [
-    tasks,
+    domainScopedTasks,
     selectedSubsystemFilter,
     selectedPriorityFilter,
     searchQuery,
     assignedToMeOnly,
     specialDeadlineFilter,
     user,
-    activeTab,
-    canViewAllSquads,
-    domainViewScope,
-    memberDomainIds,
   ]);
 
   return {
