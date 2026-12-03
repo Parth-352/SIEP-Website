@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useMemo } from 'react';
+import Link from 'next/link';
 import { UserProfile, Task, WorkLog, TeamId } from '@/lib/types';
 import { TEAMS } from '@/lib/teams';
 import { DashboardTab } from '@/types/dashboard';
@@ -393,10 +394,9 @@ export default function ProfileView({
           </svg>
         </button>
 
-        {/* Pill 2: Build Steps */}
-        <button
-          type="button"
-          onClick={() => setActiveTab && setActiveTab('videos')}
+        {/* Pill 2: Build Log */}
+        <Link
+          href="/log"
           className="bg-white border border-zinc-200/80 rounded-2xl px-2 py-3 sm:px-3 sm:py-3.5 flex items-center justify-between shadow-xs hover:border-zinc-300 active:scale-[0.98] transition-all cursor-pointer group min-w-0"
         >
           <div className="flex items-center gap-1 sm:gap-2 min-w-0">
@@ -406,13 +406,13 @@ export default function ProfileView({
               </svg>
             </div>
             <span className="text-[10px] sm:text-xs font-bold text-jet-black font-sans whitespace-nowrap">
-              Build Steps
+              Build Log
             </span>
           </div>
           <svg className="w-3 h-3 text-zinc-400 group-hover:text-jet-black transition-colors shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 5l7 7-7 7" />
           </svg>
-        </button>
+        </Link>
 
         {/* Pill 3: Workshop */}
         <button

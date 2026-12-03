@@ -71,7 +71,13 @@ export default function DesktopTaskKanban({
                   const taskTeam = TEAMS[task.teamId];
                   const priorityInfo = PRIORITY_BADGES[task.priority] || PRIORITY_BADGES.medium;
                   const isTaskAssignedToMe = isTaskAssignedToUser(task, user);
-                  const canManageThisTask = isCoreAdmin || user.teamId === task.teamId || isTaskAssignedToMe;
+                  const canManageThisTask = Boolean(
+                    isCoreAdmin ||
+                    canApproveCompletion ||
+                    user.teamId === task.teamId ||
+                    user.secondaryTeams?.includes(task.teamId) ||
+                    isTaskAssignedToMe
+                  );
                   const dueInfo = formatRelativeDueDate(task.dueDate);
 
                   return (

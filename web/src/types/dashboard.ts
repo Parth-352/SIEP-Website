@@ -19,7 +19,14 @@ export interface UndoState {
   message: string;
 }
 
-export type SpecialDeadlineFilter = 'all' | 'due_week' | 'overdue' | 'review';
+export type SpecialDeadlineFilter =
+  | 'all'
+  | 'due_week'
+  | 'overdue'
+  | 'review'
+  | 'todo'
+  | 'in_progress'
+  | 'done';
 
 export interface MemberCredential {
   id: string;

@@ -29,11 +29,9 @@ function LogPageContent() {
 
   const [isMounted, setIsMounted] = useState(false);
 
-  // Task Complete with Video Modal state
   const [taskToComplete, setTaskToComplete] = useState<Task | null>(null);
   const [isCompleteModalOpen, setIsCompleteModalOpen] = useState(false);
 
-  // Modal control states
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [formInitialTitle, setFormInitialTitle] = useState('');
   const [formInitialStatus, setFormInitialStatus] = useState<LogWorkStatus>('in_progress');
@@ -43,28 +41,24 @@ function LogPageContent() {
   const [deleteConfirmLog, setDeleteConfirmLog] = useState<WorkLog | null>(null);
   const [selectedMobileDetailLog, setSelectedMobileDetailLog] = useState<WorkLog | null>(null);
 
-  // Dynamic log data & filter hooks
   const {
     logs,
     setLogs,
     loadingLogs,
+    availableTeams,
     selectedTeamFilter,
     setSelectedTeamFilter,
+    statusFilter,
+    setStatusFilter,
+    timeFilter,
+    setTimeFilter,
     searchQuery,
     setSearchQuery,
-    mobileStatusFilter,
-    setMobileStatusFilter,
-    desktopLogPill,
-    setDesktopLogPill,
     desktopLogPage,
     setDesktopLogPage,
-    desktopLogTimeFilter,
-    setDesktopLogTimeFilter,
-    desktopLogSearch,
-    setDesktopLogSearch,
-    desktopFilteredLogs,
     statusCounts,
-    visibleMobileLogs,
+    totalPoolCount,
+    filteredLogs,
   } = useLogData({
     user,
     isCoreAdmin,
@@ -73,7 +67,6 @@ function LogPageContent() {
     setFormInitialTeamId,
   });
 
-  // Listen for direct open log form events
   useEffect(() => {
     const handleOpenFormEvent = () => {
       setIsFormOpen(true);
@@ -83,7 +76,6 @@ function LogPageContent() {
     return () => window.removeEventListener('siep_open_log_form', handleOpenFormEvent);
   }, []);
 
-  // Auth redirect guard
   useEffect(() => {
     if (!authLoading && !user) {
       router.push('/login?from=/log');
@@ -94,7 +86,6 @@ function LogPageContent() {
     setIsMounted(true);
   }, []);
 
-  // Handle new log submission
   const handleLogSubmitted = (
     logPayload: {
       stepTitle: string;
@@ -151,34 +142,43 @@ function LogPageContent() {
   }
 
   return (
-    <main className="min-h-screen bg-alice-blue text-jet-black pt-20 sm:pt-24 pb-12 sm:pb-16 px-3 sm:px-6 lg:px-8 font-sans">
-      <div className="fixed inset-0 opacity-[0.02] pointer-events-none bg-[radial-gradient(#2B303A_1px,transparent_1px)] [background-size:24px_24px]"></div>
+    <main className="min-h-screen bg-alice-blue text-jet-black pt-20 sm:pt-24 pb-24 sm:pb-16 px-3 sm:px-6 lg:px-8 font-sans">
+      <div className="fixed inset-0 opacity-[0.02] pointer-events-none bg-[radial-gradient(#2B303A_1px,transparent_1px)] [background-size:24px_24px]" />
 
       <div className="max-w-7xl mx-auto relative z-10 space-y-5 sm:space-y-8">
         <LogMobileView
           canCreateBuildLog={canCreateBuildLog}
           onOpenAddLog={handleOpenNewBuildLog}
+          availableTeams={availableTeams}
           selectedTeamFilter={selectedTeamFilter}
           setSelectedTeamFilter={setSelectedTeamFilter}
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
-          mobileStatusFilter={mobileStatusFilter}
-          setMobileStatusFilter={setMobileStatusFilter}
+          statusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
+          timeFilter={timeFilter}
+          setTimeFilter={setTimeFilter}
           statusCounts={statusCounts}
+          totalPoolCount={totalPoolCount}
           loadingLogs={loadingLogs}
-          visibleMobileLogs={visibleMobileLogs}
+          filteredLogs={filteredLogs}
           onSelectLog={(log) => setSelectedMobileDetailLog(log)}
         />
 
         <LogDesktopView
           logs={logs}
-          desktopFilteredLogs={desktopFilteredLogs}
-          desktopLogPill={desktopLogPill}
-          setDesktopLogPill={setDesktopLogPill}
-          desktopLogSearch={desktopLogSearch}
-          setDesktopLogSearch={setDesktopLogSearch}
-          desktopLogTimeFilter={desktopLogTimeFilter}
-          setDesktopLogTimeFilter={setDesktopLogTimeFilter}
+          filteredLogs={filteredLogs}
+          availableTeams={availableTeams}
+          selectedTeamFilter={selectedTeamFilter}
+          setSelectedTeamFilter={setSelectedTeamFilter}
+          statusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
+          statusCounts={statusCounts}
+          totalPoolCount={totalPoolCount}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          timeFilter={timeFilter}
+          setTimeFilter={setTimeFilter}
           desktopLogPage={desktopLogPage}
           setDesktopLogPage={setDesktopLogPage}
           canCreateBuildLog={canCreateBuildLog}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, Suspense, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { Task } from '@/lib/types';
@@ -31,12 +31,14 @@ function DashboardContent() {
     isCore ||
     isLead ||
     isAdmin ||
+    tier <= 2 ||
     user?.isCore ||
     user?.isLead ||
+    (user?.tier && user.tier <= 2) ||
     user?.teamId === 'core'
   );
 
-  const [isMounted, setIsMounted] = useState(false);
+  const isMounted = useSyncExternalStore(() => () => {}, () => true, () => false);
 
   // Modal visibility states
   const [isCreateActionSheetOpen, setIsCreateActionSheetOpen] = useState(false);
@@ -72,7 +74,6 @@ function DashboardContent() {
     logs,
     setLogs,
     activities,
-    lastReadActivityTimestamp,
     setLastReadActivityTimestamp,
     isManualSyncing,
     teamCredentials,
@@ -93,6 +94,7 @@ function DashboardContent() {
     tasks,
     activeTab,
     isCoreAdmin,
+    hasLeadAccess: canApproveCompletion,
   });
 
   // 4. Task Mutations & Status Action Hook
@@ -138,21 +140,23 @@ function DashboardContent() {
     };
   }, []);
 
-  // Hydrate local cache on mount
+  // Hydrate local cache asynchronously on mount
   useEffect(() => {
-    setIsMounted(true);
-    try {
-      const cached = localStorage.getItem(TASKS_STORAGE_KEY);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed)) {
-          const cleaned = parsed.filter((t: { id?: string }) => !t.id?.startsWith('task-seed'));
-          setTasks(cleaned);
+    const timer = setTimeout(() => {
+      try {
+        const cached = localStorage.getItem(TASKS_STORAGE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) {
+            const cleaned = parsed.filter((t: { id?: string }) => !t.id?.startsWith('task-seed'));
+            setTasks((prev) => (prev.length === 0 ? cleaned : prev));
+          }
         }
+      } catch (e) {
+        console.warn('Error reading local tasks cache:', e);
       }
-    } catch (e) {
-      console.warn('Error reading local tasks cache:', e);
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [setTasks]);
 
   // Auth protection guard

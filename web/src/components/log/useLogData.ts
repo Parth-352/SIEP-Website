@@ -2,13 +2,14 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { WorkLog, TeamId, LogWorkStatus } from '@/lib/types';
-import { TEAMS } from '@/lib/teams';
+import { WorkLog, TeamId, LogWorkStatus, UserProfile } from '@/lib/types';
+import { TEAMS, TEAMS_LIST } from '@/lib/teams';
+import { getMemberByEmail } from '@/lib/members';
 import { getOfflineCachedLogs, cacheOfflineLogs } from '@/lib/offlineDb';
 import { getLogWorkStatus } from '@/components/log/logConfig';
 
 interface UseLogDataOptions {
-  user: any;
+  user: UserProfile | null;
   isCoreAdmin: boolean;
   onOpenForm: () => void;
   setFormInitialTitle: (title: string) => void;
@@ -25,15 +26,40 @@ export function useLogData({
   const searchParams = useSearchParams();
   const [logs, setLogs] = useState<WorkLog[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(true);
-  const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState('');
 
-  // Desktop filters
-  const [mobileStatusFilter, setMobileStatusFilter] = useState<'all' | LogWorkStatus>('all');
-  const [desktopLogPill, setDesktopLogPill] = useState<'all' | 'builds' | 'tests' | 'design' | 'analysis'>('all');
+  // Unified filters shared identically by both Mobile App and Desktop Website Portal
+  const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | LogWorkStatus>('all');
+  const [timeFilter, setTimeFilter] = useState<'all' | '24h' | '7d' | '30d'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [desktopLogPage, setDesktopLogPage] = useState<number>(1);
-  const [desktopLogTimeFilter, setDesktopLogTimeFilter] = useState<'all' | '24h' | '7d' | '30d'>('all');
-  const [desktopLogSearch, setDesktopLogSearch] = useState<string>('');
+  const [filterNowMs] = useState<number>(() => Date.now());
+
+  // Resolve member's accessible squads (primary + secondary, or all 8 for Core Admin)
+  const memberDomainIds: TeamId[] = useMemo(() => {
+    if (!user) return [];
+    const list: TeamId[] = [user.teamId];
+    if (Array.isArray(user.secondaryTeams)) {
+      user.secondaryTeams.forEach((t: TeamId) => {
+        if (!list.includes(t)) list.push(t);
+      });
+    }
+    const member = getMemberByEmail(user.email);
+    if (member) {
+      if (!list.includes(member.teamId)) list.push(member.teamId);
+      if (Array.isArray(member.secondaryTeams)) {
+        member.secondaryTeams.forEach((t: TeamId) => {
+          if (!list.includes(t)) list.push(t);
+        });
+      }
+    }
+    return list;
+  }, [user]);
+
+  const availableTeams = useMemo(() => {
+    if (isCoreAdmin) return TEAMS_LIST;
+    return TEAMS_LIST.filter((t) => memberDomainIds.includes(t.id));
+  }, [isCoreAdmin, memberDomainIds]);
 
   // Fetch logs with clean async pattern + offline fallback
   const loadLogs = useCallback(async () => {
@@ -46,13 +72,8 @@ export function useLogData({
       }
     });
 
-    const teamQuery =
-      !isCoreAdmin && user
-        ? user.teamId
-        : selectedTeamFilter !== 'all'
-        ? selectedTeamFilter
-        : '';
-    const url = teamQuery ? `/api/logs?teamId=${teamQuery}` : '/api/logs';
+    const url =
+      selectedTeamFilter !== 'all' ? `/api/logs?teamId=${selectedTeamFilter}` : '/api/logs';
 
     try {
       const res = await fetch(url);
@@ -66,12 +87,11 @@ export function useLogData({
     } finally {
       setLoadingLogs(false);
     }
-  }, [user, isCoreAdmin, selectedTeamFilter]);
+  }, [user, selectedTeamFilter]);
 
-  // Listen to background sync completion events
   useEffect(() => {
-    const handleLogSynced = (e: any) => {
-      const newLog = e.detail;
+    const handleLogSynced = (e: Event) => {
+      const newLog = (e as CustomEvent<WorkLog>).detail;
       if (newLog) {
         setLogs((prev) => [
           newLog,
@@ -107,62 +127,27 @@ export function useLogData({
     }
   }, [searchParams, onOpenForm, setFormInitialTeamId, setFormInitialTitle]);
 
-  // Dynamic filtered logs feed for desktop
-  const desktopFilteredLogs = useMemo(() => {
+  // Pool filtered by team + time (used for live 5-stage KPI counts on both Mobile & Desktop)
+  const teamAndTimePool = useMemo(() => {
     return logs.filter((log) => {
-      const txt = `${log.stepTitle || ''} ${log.description || ''}`.toLowerCase();
-
-      // 1. Category Pill Filter
-      if (
-        desktopLogPill === 'builds' &&
-        !(txt.includes('weld') || txt.includes('build') || txt.includes('fab') || log.status === 'completed')
-      )
+      if (selectedTeamFilter !== 'all' && log.teamId !== selectedTeamFilter) {
         return false;
-      if (
-        desktopLogPill === 'tests' &&
-        !(txt.includes('test') || txt.includes('dyno') || log.status === 'testing')
-      )
-        return false;
-      if (
-        desktopLogPill === 'design' &&
-        !(txt.includes('cad') || txt.includes('design') || txt.includes('ui') || log.teamId === 'design' || log.teamId === 'software')
-      )
-        return false;
-      if (
-        desktopLogPill === 'analysis' &&
-        !(txt.includes('analysis') || txt.includes('fea') || log.teamId === 'research')
-      )
-        return false;
-
-      // 2. Time Filter
-      if (desktopLogTimeFilter === '24h') {
-        const logTime = log.createdAt ? new Date(log.createdAt).getTime() : 0;
-        if (Date.now() - logTime > 24 * 60 * 60 * 1000) return false;
-      } else if (desktopLogTimeFilter === '7d') {
-        const logTime = log.createdAt ? new Date(log.createdAt).getTime() : 0;
-        if (Date.now() - logTime > 7 * 24 * 60 * 60 * 1000) return false;
-      } else if (desktopLogTimeFilter === '30d') {
-        const logTime = log.createdAt ? new Date(log.createdAt).getTime() : 0;
-        if (Date.now() - logTime > 30 * 24 * 60 * 60 * 1000) return false;
       }
-
-      // 3. Search Query
-      if (desktopLogSearch.trim()) {
-        const q = desktopLogSearch.toLowerCase().trim();
-        const titleMatch = (log.stepTitle || '').toLowerCase().includes(q);
-        const descMatch = (log.description || '').toLowerCase().includes(q);
-        const memberMatch =
-          (log.membersPresent || []).some((m) => m.toLowerCase().includes(q)) ||
-          (log.authorName || '').toLowerCase().includes(q);
-        const teamMatch = (log.teamName || log.teamId || '').toLowerCase().includes(q);
-        if (!titleMatch && !descMatch && !memberMatch && !teamMatch) return false;
+      if (timeFilter !== 'all') {
+        const logTime = log.createdAt ? new Date(log.createdAt).getTime() : 0;
+        const maxAge =
+          timeFilter === '24h'
+            ? 24 * 60 * 60 * 1000
+            : timeFilter === '7d'
+            ? 7 * 24 * 60 * 60 * 1000
+            : 30 * 24 * 60 * 60 * 1000;
+        if (filterNowMs - logTime > maxAge) return false;
       }
-
       return true;
     });
-  }, [logs, desktopLogPill, desktopLogTimeFilter, desktopLogSearch]);
+  }, [logs, selectedTeamFilter, timeFilter, filterNowMs]);
 
-  // Dynamic status counts calculated live from Firestore logs (respects team selection)
+  // Dynamic 5-stage counts calculated identically for Mobile & Desktop
   const statusCounts = useMemo(() => {
     const counts: Record<LogWorkStatus, number> = {
       in_progress: 0,
@@ -171,61 +156,51 @@ export function useLogData({
       on_hold: 0,
       review: 0,
     };
-    const pool =
-      selectedTeamFilter === 'all'
-        ? logs
-        : logs.filter((l) => l.teamId === selectedTeamFilter);
-
-    pool.forEach((l) => {
+    teamAndTimePool.forEach((l) => {
       const st = getLogWorkStatus(l);
       counts[st] = (counts[st] || 0) + 1;
     });
     return counts;
-  }, [logs, selectedTeamFilter]);
+  }, [teamAndTimePool]);
 
-  // Dynamic filtered logs feed for mobile
-  const visibleMobileLogs = useMemo(() => {
-    return logs.filter((log) => {
-      if (selectedTeamFilter !== 'all' && log.teamId !== selectedTeamFilter) {
-        return false;
-      }
-      if (mobileStatusFilter !== 'all') {
+  // Unified filtered logs feed used identically by both Mobile & Desktop
+  const filteredLogs = useMemo(() => {
+    return teamAndTimePool.filter((log) => {
+      if (statusFilter !== 'all') {
         const st = getLogWorkStatus(log);
-        if (st !== mobileStatusFilter) return false;
+        if (st !== statusFilter) return false;
       }
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
+        const q = searchQuery.toLowerCase().trim();
         const match =
           (log.stepTitle || '').toLowerCase().includes(q) ||
           (log.description || '').toLowerCase().includes(q) ||
-          (log.teamName || '').toLowerCase().includes(q) ||
+          (log.teamName || log.teamId || '').toLowerCase().includes(q) ||
+          (log.authorName || '').toLowerCase().includes(q) ||
           (log.membersPresent || []).some((m) => m.toLowerCase().includes(q));
         if (!match) return false;
       }
       return true;
     });
-  }, [logs, selectedTeamFilter, mobileStatusFilter, searchQuery]);
+  }, [teamAndTimePool, statusFilter, searchQuery]);
 
   return {
     logs,
     setLogs,
     loadingLogs,
+    availableTeams,
     selectedTeamFilter,
     setSelectedTeamFilter,
+    statusFilter,
+    setStatusFilter,
+    timeFilter,
+    setTimeFilter,
     searchQuery,
     setSearchQuery,
-    mobileStatusFilter,
-    setMobileStatusFilter,
-    desktopLogPill,
-    setDesktopLogPill,
     desktopLogPage,
     setDesktopLogPage,
-    desktopLogTimeFilter,
-    setDesktopLogTimeFilter,
-    desktopLogSearch,
-    setDesktopLogSearch,
-    desktopFilteredLogs,
     statusCounts,
-    visibleMobileLogs,
+    totalPoolCount: teamAndTimePool.length,
+    filteredLogs,
   };
 }

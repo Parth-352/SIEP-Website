@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { TEAMS_LIST } from '@/lib/teams';
-import { TeamId, TaskPriority, TaskStatus, Task } from '@/lib/types';
+import { TeamId, TaskPriority, TaskStatus } from '@/lib/types';
 import MemberSelect from '@/components/MemberSelect';
 
 interface CreateTaskModalProps {
@@ -10,6 +10,7 @@ interface CreateTaskModalProps {
   onClose: () => void;
   isCoreAdmin: boolean;
   defaultTeam: TeamId;
+  allowedTeams?: TeamId[];
   onSubmit: (taskData: {
     title: string;
     description: string;
@@ -26,6 +27,7 @@ export default function CreateTaskModal({
   onClose,
   isCoreAdmin,
   defaultTeam,
+  allowedTeams,
   onSubmit,
 }: CreateTaskModalProps) {
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -37,6 +39,21 @@ export default function CreateTaskModal({
   const [newTaskDueDate, setNewTaskDueDate] = useState('');
   const [isSubmittingTask, setIsSubmittingTask] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [wasOpen, setWasOpen] = useState(false);
+
+  if (isOpen && !wasOpen) {
+    setWasOpen(true);
+    setNewTaskTeam(defaultTeam);
+    setCreateError(null);
+  } else if (!isOpen && wasOpen) {
+    setWasOpen(false);
+  }
+
+  const selectableTeams = isCoreAdmin
+    ? TEAMS_LIST
+    : allowedTeams && allowedTeams.length > 0
+    ? TEAMS_LIST.filter((t) => allowedTeams.includes(t.id))
+    : TEAMS_LIST;
 
   if (!isOpen) return null;
 
@@ -68,8 +85,8 @@ export default function CreateTaskModal({
       setNewTaskStatus('todo');
       setNewTaskDueDate('');
       onClose();
-    } catch {
-      setCreateError('Failed to create task. Please try again.');
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : 'Failed to create task. Please try again.');
     } finally {
       setIsSubmittingTask(false);
     }
@@ -129,7 +146,7 @@ export default function CreateTaskModal({
                 Assign Subsystem Team
               </label>
               <select
-                disabled={!isCoreAdmin}
+                disabled={!isCoreAdmin && selectableTeams.length <= 1}
                 value={newTaskTeam}
                 onChange={(e) => {
                   setNewTaskTeam(e.target.value as TeamId);
@@ -137,7 +154,7 @@ export default function CreateTaskModal({
                 }}
                 className="w-full px-3 py-2.5 rounded-xl border border-jet-black/15 text-base sm:text-xs font-mono focus:ring-2 focus:ring-orange focus:outline-none disabled:bg-zinc-100"
               >
-                {TEAMS_LIST.map((t) => (
+                {selectableTeams.map((t) => (
                   <option key={t.id} value={t.id}>
                     [{t.code}] {t.name}
                   </option>

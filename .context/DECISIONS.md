@@ -56,3 +56,4 @@
 | **ADR-033** | Modular Bifurcation of Tasks Engine, Materials Repository & Public Team Showcase | 2026-11-15 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-033) |
 | **ADR-034** | Universal 300-Line Upper Bound & Modular Bifurcation of Next.js Page Routes | 2026-11-15 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-034) |
 | **ADR-035** | Persistent 3D Scrambler Scroll World (`/`) & Blender Look-Dev Twin Pipeline | 2026-12-02 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-035) |
+| **ADR-036** | Mobile App & Website Portal Stage, Logic, Navigation & Design Unification | 2026-12-03 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-036) |

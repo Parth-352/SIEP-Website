@@ -79,6 +79,7 @@ export default function DashboardTabContent({
           isLead={isLead}
           setActiveTab={setActiveTab}
           setSelectedSubsystemFilter={filters.setSelectedSubsystemFilter}
+          setSpecialDeadlineFilter={filters.setSpecialDeadlineFilter}
         />
       )}
 

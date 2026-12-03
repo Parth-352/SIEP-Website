@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { Task, TaskStatus, TaskPriority, TeamId } from '@/lib/types';
+import { Task, TaskStatus, TaskPriority, TeamId, UserProfile } from '@/lib/types';
 import { UndoState } from '@/types/dashboard';
 import { STATUS_COLUMNS } from '@/constants/dashboard';
 import { cacheOfflineTasks } from '@/lib/offlineDb';
 import { isTaskAssignedToUser } from '@/lib/taskMatching';
 
 interface UseDashboardTaskActionsOptions {
-  user: any;
+  user: UserProfile | null;
   tasks: Task[];
   persistTasksLocal: (tasks: Task[]) => void;
   loadDashboardData: () => Promise<void>;
@@ -49,6 +49,12 @@ export function useDashboardTaskActions({
     return () => clearTimeout(timer);
   }, [undoState]);
 
+  const emitTaskSync = () => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('siep_task_synced'));
+    }
+  };
+
   // Create Task Submission
   const handleCreateTask = async (taskData: {
     title: string;
@@ -66,9 +72,11 @@ export function useDashboardTaskActions({
     });
 
     const data = await res.json();
-    if (data.success && data.task) {
-      const nextTasks = [data.task, ...tasks];
+    if (res.ok && data.success && data.task) {
+      const nextTasks = [data.task, ...tasks.filter((t) => t.id !== data.task.id)];
       persistTasksLocal(nextTasks);
+      cacheOfflineTasks(nextTasks);
+      emitTaskSync();
     } else {
       throw new Error(data.error || 'Failed to create task');
     }
@@ -110,11 +118,13 @@ export function useDashboardTaskActions({
     }
 
     try {
-      await fetch('/api/tasks', {
+      const res = await fetch('/api/tasks', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: taskId, status: nextStatus }),
       });
+      if (!res.ok) throw new Error('PATCH failed');
+      emitTaskSync();
     } catch (err) {
       console.warn('Network offline or update failed, queuing status update:', err);
       enqueueTaskStatusUpdate({ taskId, nextStatus });
@@ -166,14 +176,18 @@ export function useDashboardTaskActions({
   const handleModalTaskUpdated = (updatedTask: Task) => {
     const updated = tasks.map((t) => (t.id === updatedTask.id ? updatedTask : t));
     persistTasksLocal(updated);
+    cacheOfflineTasks(updated);
     setSelectedTask(updatedTask);
+    emitTaskSync();
   };
 
   const handleModalTaskDeleted = (taskId: string) => {
     const remaining = tasks.filter((t) => t.id !== taskId);
     persistTasksLocal(remaining);
+    cacheOfflineTasks(remaining);
     setIsDetailModalOpen(false);
     setSelectedTask(null);
+    emitTaskSync();
   };
 
   // Quick 1-click self-assign or toggle
@@ -223,14 +237,8 @@ export function useDashboardTaskActions({
     }
   };
 
-  // Drag and drop handlers
-  const handleDragStart = (e: React.DragEvent, taskId: string) => {
-    e.dataTransfer.setData('text/plain', taskId);
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-  };
+  const handleDragStart = (e: React.DragEvent, taskId: string) => e.dataTransfer.setData('text/plain', taskId);
+  const handleDragOver = (e: React.DragEvent) => e.preventDefault();
 
   const handleDrop = async (e: React.DragEvent, status: TaskStatus) => {
     e.preventDefault();
@@ -238,7 +246,6 @@ export function useDashboardTaskActions({
     if (!taskId) return;
     const currentTask = tasks.find((t) => t.id === taskId);
     if (!currentTask || currentTask.status === status) return;
-
     if (status === 'done') {
       if (!canApproveCompletion) {
         alert('Hierarchy Rule: Only Squad Leads and Core Leadership can approve and mark tasks as Completed.');
@@ -249,25 +256,20 @@ export function useDashboardTaskActions({
     }
 
     const prevStatus = currentTask.status;
-    const updatedTasks = tasks.map((t) =>
-      t.id === taskId ? { ...t, status, updatedAt: Date.now() } : t
-    );
+    const updatedTasks = tasks.map((t) => (t.id === taskId ? { ...t, status, updatedAt: Date.now() } : t));
     persistTasksLocal(updatedTasks);
     cacheOfflineTasks(updatedTasks);
-
     const nextColLabel = STATUS_COLUMNS.find((c) => c.id === status)?.label || status;
-    setUndoState({
-      taskId,
-      previousStatus: prevStatus,
-      message: `"${currentTask.title.slice(0, 32)}..." moved to ${nextColLabel}`,
-    });
+    setUndoState({ taskId, previousStatus: prevStatus, message: `"${currentTask.title.slice(0, 32)}..." moved to ${nextColLabel}` });
 
     try {
-      await fetch('/api/tasks', {
+      const res = await fetch('/api/tasks', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: taskId, status }),
       });
+      if (!res.ok) throw new Error('PATCH failed');
+      emitTaskSync();
     } catch (err) {
       console.warn('Network offline or drag update failed:', err);
       enqueueTaskStatusUpdate({ taskId, nextStatus: status });
@@ -275,22 +277,9 @@ export function useDashboardTaskActions({
   };
 
   return {
-    undoState,
-    setUndoState,
-    cardTaskToDelete,
-    setCardTaskToDelete,
-    isDeletingCardTask,
-    cardMenuTaskId,
-    setCardMenuTaskId,
-    handleCreateTask,
-    handleMoveStatus,
-    handleUndoMoveStatus,
-    confirmDeleteCardTask,
-    handleModalTaskUpdated,
-    handleModalTaskDeleted,
-    handleQuickAssignToMe,
-    handleDragStart,
-    handleDragOver,
-    handleDrop,
+    undoState, setUndoState, cardTaskToDelete, setCardTaskToDelete, isDeletingCardTask,
+    cardMenuTaskId, setCardMenuTaskId, handleCreateTask, handleMoveStatus, handleUndoMoveStatus,
+    confirmDeleteCardTask, handleModalTaskUpdated, handleModalTaskDeleted, handleQuickAssignToMe,
+    handleDragStart, handleDragOver, handleDrop,
   };
 }

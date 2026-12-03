@@ -1,41 +1,55 @@
 # 🤝 AGENT HANDOVER DOCUMENT
 > **Living Context for Seamless Agent-to-Agent Session Continuity**  
 > *Project: Riders Bay Smart Scrambler E-Bike | SIEP Season 7.0 (ISIEINDIA)*  
-> *Last Updated:* 2026-12-02 22:42 IST | **Branch:** `main` | **Head:** `34b0adf` (+ Look-Dev `/` Scroll World & Low-Poly `/showcase`)
+> *Last Updated:* 2026-12-04 00:20 IST | **Branch:** `main` | **Head:** `597cb1f` (+ Mobile/Web Unification + Cross-Device Task Sync & Notification Lifecycle Fix)
 
 ---
 
 ## 📌 1. WHAT WAS ACCOMPLISHED IN THIS SESSION
-1. **81-Part Smooth Low-Poly Smart Scrambler Blender Model (`scripts/lowpoly/`):**
-   - Built an unmerged, modular smooth-with-sharp-edge-creases low-poly e-bike in Blender 5.2.2 LTS across 8 functional collections (`81` separate mesh objects, `37,094` evaluated triangles, `1.400 m` wheelbase, grounded at `Z=0`):
-     - `01_Chassis` (10), `02_Battery_Pack` (9), `03_Powertrain` (10), `04_HV_Electronics` (9), `05_Suspension` (9), `06_Wheels_Brakes` (12), `07_Cockpit_Controls` (10), `08_Bodywork_Lighting` (12).
-   - Tagged all 81 objects with glTF `extras` (`part_id`, `subsystem`, `title`, `spec`, `explode_vec` in glTF Y-up meters).
-   - Saved `/Users/parth/Desktop/Blender Projects/LowPoly_Smart_Scrambler.blend` and exported Draco-compressed unmerged `web/public/lowpoly_scrambler.glb` (`436.2 KB`, `81` nodes/meshes). Fixed knee-pad tank contour, tank-frame tunnel clearance, front fender/triple-clamp clearance, slotted brake calipers, and powertrain/battery clearances.
-2. **Interactive Three.js Homepage `/` & `/showcase` (`web/src/app/page.tsx`, `web/src/app/showcase/`, & `web/src/components/showcase/`):**
-   - Replaced the main homepage `/` (`web/src/app/page.tsx`) with `ShowcaseExperience` (`ssr: false` + `ErrorBoundary`), while keeping `/showcase` active as an alias and leaving `web/src/components/home/*` intact.
-   - Built 15 modular files (all `< 300` lines per ADR-034, max `275` lines) with `ssr: false` + `ErrorBoundary`, `ACESFilmicToneMapping`, `SRGBColorSpace`, `dpr={[1, 1.5]}`, procedural `<Lightformer>` `<Environment resolution={256}>`, and clean resource disposal.
-   - Wired **Lenis (`autoRaf: false`) + GSAP `gsap.ticker` + `ScrollTrigger`** (`useShowcaseScroll.ts`) and `gsap.matchMedia()` card reveal animations (`ShowcaseChaptersOverlay.tsx`).
-   - Kept `ShowcaseToolbar.tsx` (`Explode`, `X-Ray`, `Spin`, `Orbit`, `Parts`, `Disassembly` slider) and `ShowcasePartTree.tsx` in the codebase gated by `showStudioControls = false` in `ShowcaseExperience.tsx` (hidden by default).
-   - Tuned ghost opacity to `4%–5.5%` (`castShadow = false` on ghosted parts) and added scroll-driven Chapter `02` Top-Swap lift (`Battery_TopSwap_Lid`, `Battery_InnerCellCore`, `Body_ScramblerTank_*`) + improved left-rear 3/4 Chapter `02` camera framing (`[-2.38, 1.10, 0.96]`).
-   - Verified `tsc --noEmit`, `eslint src/app/showcase src/components/showcase`, `npm run build`, and live Chromium inspection on `http://localhost:3002/showcase` (currently serving cleanly on port `3002`).
-3. *(Prior session context preserved)* 3D Smart Scrambler Look-Dev Passes 6–8 & `/` Scroll World (`web/public/siep_scrambler_twin.glb`, `web/src/components/home/*`).
+1. **Cross-Device Task Board Sync Fixes (Root Cause & Resolution):**
+   - **Cache-Busting & Next.js 16 Dynamic Responses (`api/tasks/route.ts`, `taskRouteHelpers.ts`, `useDashboardData.ts`, `public/sw.js`):**
+     - Added explicit `Cache-Control: no-store, no-cache, must-revalidate, proxy-revalidate` headers on `GET /api/tasks` and `{ cache: 'no-store' }` on all `/api/tasks`, `/api/logs`, `/api/notifications`, `/api/materials` fetches.
+     - Fixed IndexedDB hydration race condition in `useDashboardData.ts` (`hasFreshTasksRef` / `hasFreshLogsRef`), ignored offline cache placeholder `{ fromOfflineCache: true }` responses, bumped SW cache to `siep-pwa-v3` with network `cache: 'no-store'`, and added window `focus` + `visibilitychange` re-fetches.
+   - **Real-Time Multi-Device Push Sync (`useDashboardData.ts`, `useDeckNotificationsSync.ts`):**
+     - Wired Firestore `onSnapshot` subscriptions for `tasks` (and `task_notifications`) alongside 10s/30s fallback polling and `siep_task_synced` dispatch across `useDashboardTaskActions.ts` and `Navigation.tsx`.
+   - **Strict Cloud Write Verification & Multi-Domain Task Creation (`api/tasks/route.ts`, `CreateTaskModal.tsx`, `DashboardModalsHost.tsx`):**
+     - Verified `saveFirestoreTask` boolean result in `POST` / `PATCH` when Firebase is configured (no longer returning silent HTTP `201`/`200` if Firestore write fails), persisted `activities` to Firestore `task_activities`, synced `CreateTaskModal` state on open, allowed multi-domain members (`secondaryTeams` / `domains`) to pick among their squads, and surfaced real server error messages.
+   - **Task Visibility Filtering & Whole-Team Member Search ([MemberSelect.tsx](file://web/src/components/MemberSelect.tsx), [members.ts](file://web/src/lib/members.ts), [useDashboardFilters.ts](file://web/src/components/dashboard/hooks/useDashboardFilters.ts), [page.tsx](file://web/src/app/dashboard/page.tsx), [TeamTasksTab.tsx](file://web/src/components/dashboard/TeamTasksTab.tsx), [DashboardModalsHost.tsx](file://web/src/components/dashboard/layout/DashboardModalsHost.tsx), [DesktopTaskKanban.tsx](file://web/src/components/dashboard/tasks/DesktopTaskKanban.tsx)):**
+     - Updated `MemberSelect` to load `/api/members` (static + Firestore roster) and search across the **entire team** whenever typing a query, so members outside the task's squad can always be found and added.
+     - Granted `All 8 Squads` default scope (`canViewAllSquads`) to **every Lead, Core Member, Captain, Vice Captain, and tier `<= 2`** across filters, Team Tasks, Kanban, and `/api/tasks`.
+     - Scoped regular members strictly to tasks in their same domain(s) (`memberDomainIds`), tasks directly assigned to them regardless of domain (`isTaskAssignedToUser`), or tasks they created (`createdByEmail`) — unassigned tasks from foreign squads stay hidden.
+2. **Task Assignment, Stage Transitions & 3-Hourly Notification Lifecycle (`notificationService.ts`, `notificationStore.ts`, `notifications.ts`, `nativeNotifications.ts`, `api/notifications/**`, `NotificationDrawer.tsx`, `google-apps-script.js`):**
+   - **No-Email & Mobile Native Phone Alerts ([notificationService.ts](file://web/src/lib/notificationService.ts), [nativeNotifications.ts](file://web/src/lib/nativeNotifications.ts), [PhoneAlertPromptBanner.tsx](file://web/src/components/notifications/PhoneAlertPromptBanner.tsx)):**
+     - Removed Apps Script email dispatch (`sendGasEmail`) from task assignments, stage transitions, and 3-hourly reminders; alerts stay strictly In-App + Native Phone/PWA OS notifications (`ServiceWorkerRegistration.showNotification` via `getRegistration()` / `ready` fallback).
+     - Auto-enabled native alerts when browser permission is `'granted'` (`localStorage` != `'false'`), deduplicated native alerts across server+client, and added `PhoneAlertPromptBanner` for one-tap mobile notification opt-in when permission is `'default'`.
+     - Note: Background OS push while the PWA/browser is **completely closed** requires adding VAPID Web Push or Firebase Cloud Messaging (FCM) push tokens in a future pass; active/backgrounded PWA & open browser tabs trigger native phone alerts automatically via `ServiceWorkerRegistration.showNotification`.
+   - **Stage Lifecycle Rules (`todo` Assigned -> `in_progress` In Progress -> `review` Under Review -> `done` Completed):**
+     - Stage transitions between active stages (`todo`, `in_progress`, `review`) emit Firestore alerts, emails, and PWA/browser native notifications (plus lead sign-off notifications on `review`).
+     - **Once `status === 'done'` (`Completed`), ALL notifications and reminders for that task are suppressed**, `clearTaskNotifications(taskId)` purges Firestore alerts for that task, and client + API filters block any notification tied to a `done` task.
+   - **3-Hourly Work Reminders:** Added `lastReminderAt` tracking on `Task` (`types.ts`, `taskMatching.ts`, `firestoreService.ts`), server-side `processThreeHourReminders()` sweep (`/api/notifications` + `/api/notifications/reminders`), and client/PWA 3-hourly recurring slots (`THREE_HOURS_MS = 3 * 60 * 60 * 1000`) inside `generateDeckNotifications` + `dispatchPendingNativeNotifications`.
+3. **Prior Work Preserved:** Mobile App vs. Website Portal Uniformity Unification (ADR-036) and 81-part Blender low-poly scrambler showcase.
 
 ---
 
-## 📂 2. MODIFIED / KEY UNTRACKED FILES
-- **Low-Poly Blender Suite & Export:** `scripts/lowpoly/{lp_utils,build_core_parts,build_rolling_body,assemble_and_export}.py`, `web/public/lowpoly_scrambler.glb`, `/Users/parth/Desktop/Blender Projects/LowPoly_Smart_Scrambler.blend`
-- **Three.js `/showcase` Suite:** `web/src/app/showcase/page.tsx`, `web/src/components/showcase/{showcaseTypes,showcaseChapters,showcaseSceneLogic,useShowcaseScroll,LowPolyBikeModel,ShowcaseModel,ShowcaseCameraRig,ShowcaseLighting,ShowcaseLeaderLines,ShowcaseCanvas,ShowcaseToolbar,ShowcasePartTree,ShowcasePartInspector,ShowcaseChaptersOverlay,ShowcaseExperience}.ts(x)`
-- **Prior Uncommitted `/` Suite & Docs:** `scripts/add_scrambler_tank.py`, `scripts/lookdev_pass*.py`, `web/public/siep_scrambler_twin.glb`, `web/src/app/page.tsx`, `web/src/components/home/*`, `.context/HANDOVER.md`, `.context/DECISIONS.md`
+## 📂 2. MODIFIED / CREATED FILES (THIS SESSION)
+- **Created:** `web/src/lib/notificationStore.ts`, `web/src/lib/notificationService.ts`, `web/src/lib/nativeNotifications.ts`, `web/src/app/api/notifications/route.ts`, `web/src/app/api/notifications/reminders/route.ts`, `web/src/app/api/tasks/taskRouteHelpers.ts`, `web/src/components/navigation/useDeckNotificationsSync.ts`, `web/src/components/notifications/NotificationItemCard.tsx`
+- **Modified:** `web/src/lib/{types,taskMatching,firestoreService,notifications}.ts`, `web/src/app/api/tasks/route.ts`, `web/src/components/Navigation.tsx`, `web/src/components/notifications/NotificationDrawer.tsx`, `web/src/components/dashboard/hooks/{useDashboardData,useDashboardFilters,useDashboardTaskActions}.ts`, `web/src/components/dashboard/layout/DashboardModalsHost.tsx`, `web/src/components/shared/CreateTaskModal.tsx`, `web/public/sw.js`, `web/scripts/google-apps-script.js`
 
 ---
 
-## ⚠️ 3. NOTES & PENDING CHECKS
-- **Pre-Existing Port 3000 Process:** An older `node` server (`PID 43929`) was already running on port `3000` prior to this session; restart it (`cd web && npm run build && npm run start -- -p 3000`) if viewing `/showcase` on port `3000`.
-- **Line-Count Note (ADR-034):** All `/showcase` files are `< 300` lines; earlier `/` files (`scramblerChapters.ts`, `ScramblerStoryOverlay.tsx`, `scramblerNodeMap.ts`) sit slightly over `300` lines.
+## ⚠️ 3. VERIFICATION & DEPLOYMENT NOTES
+- `cd web && npx tsc --noEmit` -> **Passed (0 errors)**
+- `cd web && npx eslint <all 18 touched/created TS/TSX files>` -> **Passed (0 errors, 0 warnings)**
+- `cd web && npm run build` -> **Passed (37/37 static & dynamic routes compiled cleanly in Turbopack)**
+- Firestore `task_notifications` write/read/delete roundtrip test -> **Passed**
+- `generateDeckNotifications` lifecycle assertions (immediate assignment + 3-hourly reminders across `in_progress`/`review` + full suppression on `done`) -> **Passed**
+- `node -c web/scripts/google-apps-script.js` -> **Passed**
+- Line-count compliance (ADR-034): Every newly created or modified `.ts`/`.tsx` file under this task is strictly `<= 295` lines (except pre-existing 513-line `firestoreService.ts`, +4 lines added).
+- **Important Deploy Note:** Copy/re-deploy updated [google-apps-script.js](file://web/scripts/google-apps-script.js) to your Google Apps Script Web App (`script.google.com`) so Gmail emails for `sendTaskNotification` go live (and optionally add a 3-hour time-driven Apps Script / external trigger calling `https://ridersbay.vercel.app/api/notifications/reminders`).
 
 ---
 
 ## ⚡ 4. IMMEDIATE NEXT STEPS
-- [ ] Review `/showcase` interactively in browser (`http://localhost:3000/showcase` after restarting server on 3000, or `npm run dev`).
-- [ ] Optional: add a link to `/showcase` in `Navigation.tsx` / `/bike` once ready for public navigation.
-- [ ] Stage & commit curated changes (`scripts/lowpoly/*`, `web/public/lowpoly_scrambler.glb`, `web/src/app/showcase/*`, `web/src/components/showcase/*`, and `/` updates) when ready.
+- [ ] Deploy the Next.js `web/` app to production (e.g. `cd web && vercel deploy --prod` or push to `main`).
+- [ ] Paste & deploy the updated [google-apps-script.js](file://web/scripts/google-apps-script.js) on `script.google.com` to activate Gmail assignment / stage-change / 3-hour reminder emails.
+- [ ] Have your friend hard-refresh (or reopen PWA once so `siep-pwa-v3` activates), create a test task assigned to a teammate, confirm it appears live across devices, advance `To Do -> In Progress -> Under Review -> Completed`, and confirm alerts stop upon `Completed`.

@@ -4,6 +4,7 @@ import React from 'react';
 import { TEAMS } from '@/lib/teams';
 import { ResearchMaterial } from '@/lib/types';
 import { CATEGORY_CONFIG, formatFileSize, getFileExtensionBadge } from './materialsConstants';
+import MobileMaterialsList from './MobileMaterialsList';
 
 interface MaterialsTableProps {
   isLoading: boolean;
@@ -56,7 +57,18 @@ export default function MaterialsTable({
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <>
+          <MobileMaterialsList
+            pageMaterials={pageMaterials}
+            setSelectedTag={setSelectedTag}
+            isCore={isCore}
+            isLead={isLead}
+            userEmail={userEmail}
+            handleDeleteMaterial={handleDeleteMaterial}
+          />
+
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse font-sans text-xs">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -185,7 +197,8 @@ export default function MaterialsTable({
               })}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
 
       {/* Pagination Footer */}

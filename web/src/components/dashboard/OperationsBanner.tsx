@@ -22,7 +22,7 @@ export default function OperationsBanner({
   children,
 }: OperationsBannerProps) {
   return (
-    <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-[#111622] text-white p-6 sm:p-8 border border-slate-800 shadow-md">
+    <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-[#111622] text-white p-5 sm:p-8 border border-slate-800 shadow-md">
       {/* Background Subtle Gradient & Glow */}
       <div className="absolute inset-0 bg-gradient-to-r from-[#0d111a] via-[#141a26] to-[#121620] pointer-events-none" />
 

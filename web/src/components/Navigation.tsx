@@ -2,15 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { usePwaInstall } from '@/components/PwaInstallProvider';
 import { TEAMS } from '@/lib/teams';
 import { isParthMasterAdmin } from '@/lib/members';
 import NotificationDrawer from '@/components/notifications/NotificationDrawer';
+import PhoneAlertPromptBanner from '@/components/notifications/PhoneAlertPromptBanner';
 import RulebookCopilotDrawer from '@/components/copilot/RulebookCopilotDrawer';
-import { generateDeckNotifications } from '@/lib/notifications';
-import { Task, ResearchMaterial } from '@/lib/types';
+import { useDeckNotificationsSync } from './navigation/useDeckNotificationsSync';
 import DesktopPortalNav from './navigation/DesktopPortalNav';
 import DesktopPublicNav from './navigation/DesktopPublicNav';
 import MobileSlideDrawer from './navigation/MobileSlideDrawer';
@@ -18,73 +18,49 @@ import GlobalMobileBottomBar from './navigation/GlobalMobileBottomBar';
 
 export default function Navigation() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
+  const isMounted = useSyncExternalStore(() => () => {}, () => true, () => false);
   const pathname = usePathname();
   const { user, isAdmin, isCore, isLead, logout } = useAuth();
   const { isInstalled, isStandalone, installApp } = usePwaInstall();
   const currentTeam = user ? TEAMS[user.teamId] : null;
   const isPortalOnly = process.env.NEXT_PUBLIC_PORTAL_ONLY === 'true';
 
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
+  const isPortalRoute =
+    pathname.startsWith('/log') ||
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/copilot') ||
+    pathname.startsWith('/materials') ||
+    pathname.startsWith('/teams') ||
+    pathname.startsWith('/reports') ||
+    pathname.startsWith('/roles') ||
+    pathname.startsWith('/profile') ||
+    pathname.startsWith('/tasks') ||
+    pathname.startsWith('/build-log');
 
-  const isPortalPage = isPortalOnly || isStandalone || pathname.startsWith('/log') || pathname.startsWith('/dashboard');
+  const isPortalPage = isPortalOnly || isStandalone || isPortalRoute;
 
-  // Track active dashboard tab from URL search parameters for active pill highlight
+  // Track active dashboard tab & synced real-time task/notification deck
   const [currentTab, setCurrentTab] = useState<string>('dashboard');
   const [isNotificationDrawerOpen, setIsNotificationDrawerOpen] = useState(false);
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
-  const [deckTasks, setDeckTasks] = useState<Task[]>([]);
-  const [deckMaterials, setDeckMaterials] = useState<ResearchMaterial[]>([]);
-  const [deckNotificationsCount, setDeckNotificationsCount] = useState<number>(0);
-  const deckTasksRef = useRef<Task[]>([]);
-  const deckMaterialsRef = useRef<ResearchMaterial[]>([]);
+  const {
+    deckTasks,
+    deckMaterials,
+    serverNotifications,
+    deckNotificationsCount,
+  } = useDeckNotificationsSync(user);
 
   useEffect(() => {
     if (!user) return;
-    const fetchDeckData = async () => {
-      try {
-        const [taskRes, matRes] = await Promise.all([
-          fetch('/api/tasks').then((r) => r.json()).catch(() => ({ tasks: [] })),
-          fetch('/api/materials').then((r) => r.json()).catch(() => ({ materials: [] })),
-        ]);
-        const tasksList = Array.isArray(taskRes.tasks) ? taskRes.tasks : [];
-        const matsList = Array.isArray(matRes.materials) ? matRes.materials : [];
-        setDeckTasks(tasksList);
-        setDeckMaterials(matsList);
-        deckTasksRef.current = tasksList;
-        deckMaterialsRef.current = matsList;
-
-        const list = generateDeckNotifications(user, tasksList, matsList);
-        const unread = list.filter((n) => !n.read && n.isPersonalDeck).length;
-        setDeckNotificationsCount(unread);
-      } catch {
-        // ignore
-      }
-    };
-    fetchDeckData();
-
-    const handleNotifsUpdated = () => {
-      if (!user) return;
-      const list = generateDeckNotifications(user, deckTasksRef.current, deckMaterialsRef.current);
-      const unread = list.filter((n) => !n.read && n.isPersonalDeck).length;
-      setDeckNotificationsCount(unread);
-    };
-
     const handleOpenNotifs = () => setIsNotificationDrawerOpen(true);
     const handleOpenCopilot = () => setIsCopilotOpen(true);
     window.addEventListener('siep_open_activity_drawer', handleOpenNotifs);
     window.addEventListener('siep_open_notifications', handleOpenNotifs);
     window.addEventListener('siep_open_copilot', handleOpenCopilot);
-    window.addEventListener('siep_notifications_updated', handleNotifsUpdated);
-    window.addEventListener('storage', handleNotifsUpdated);
     return () => {
       window.removeEventListener('siep_open_activity_drawer', handleOpenNotifs);
       window.removeEventListener('siep_open_notifications', handleOpenNotifs);
       window.removeEventListener('siep_open_copilot', handleOpenCopilot);
-      window.removeEventListener('siep_notifications_updated', handleNotifsUpdated);
-      window.removeEventListener('storage', handleNotifsUpdated);
     };
   }, [user]);
 
@@ -131,46 +107,25 @@ export default function Navigation() {
   useEffect(() => {
     if (!isUserDropdownOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (!target.closest('#user-nav-dropdown-container')) {
-        setIsUserDropdownOpen(false);
-      }
+      if (!(e.target as HTMLElement).closest('#user-nav-dropdown-container')) setIsUserDropdownOpen(false);
     };
     document.addEventListener('click', handleClickOutside);
     return () => document.removeEventListener('click', handleClickOutside);
   }, [isUserDropdownOpen]);
 
-  // Close mobile menu on route change
   const [prevPath, setPrevPath] = useState(pathname);
-  if (pathname !== prevPath) {
-    setPrevPath(pathname);
-    setIsMobileMenuOpen(false);
-  }
+  if (pathname !== prevPath) { setPrevPath(pathname); setIsMobileMenuOpen(false); }
 
-  // Lock body scroll when mobile menu is open
+  // Lock body scroll & handle Escape when mobile menu is open
   useEffect(() => {
-    if (isMobileMenuOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [isMobileMenuOpen]);
-
-  // Close mobile menu on Escape key press
-  useEffect(() => {
-    if (!isMobileMenuOpen) return;
-
+    document.body.style.overflow = isMobileMenuOpen ? 'hidden' : '';
+    if (!isMobileMenuOpen) return () => { document.body.style.overflow = ''; };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsMobileMenuOpen(false);
-      }
+      if (event.key === 'Escape') setIsMobileMenuOpen(false);
     };
-
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      document.body.style.overflow = '';
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isMobileMenuOpen]);
@@ -286,6 +241,8 @@ export default function Navigation() {
         isDashboardActive={isDashboardActive}
         isTeamTasksActive={isTeamTasksActive}
         isBuildLogActive={isBuildLogActive}
+        isTeamsActive={isTeamsActive}
+        isReportsActive={isReportsActive}
         isAssignedActive={isAssignedActive}
         isMaterialsActive={isMaterialsActive}
         isRolesActive={isRolesActive}
@@ -317,8 +274,11 @@ export default function Navigation() {
           user={user}
           tasks={deckTasks}
           materials={deckMaterials}
+          serverNotifications={serverNotifications}
         />
       )}
+
+      {user && isPortalPage && <PhoneAlertPromptBanner />}
 
       {/* Official SIEP Rulebook & Engineering Copilot Drawer (Portal Login Only) */}
       {user && (

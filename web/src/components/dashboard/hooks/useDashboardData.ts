@@ -1,7 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
-import { Task, WorkLog, ActivityEvent } from '@/lib/types';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { db, isFirebaseConfigured } from '@/lib/firebase';
+import { normalizeTask } from '@/lib/taskMatching';
+import { Task, WorkLog, ActivityEvent, TeamId, TaskStatus, TaskPriority, UserProfile } from '@/lib/types';
 import { TASKS_STORAGE_KEY } from '@/constants/dashboard';
 import { MemberCredential } from '@/types/dashboard';
 import {
@@ -13,7 +16,7 @@ import {
 } from '@/lib/offlineDb';
 
 interface UseDashboardDataOptions {
-  user: any;
+  user: UserProfile | null;
   isCoreAdmin: boolean;
   activeTab: string;
 }
@@ -24,27 +27,35 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
   const [activities, setActivities] = useState<ActivityEvent[]>([]);
   const [, setLoadingData] = useState(true);
   const [pendingQueueCount, setPendingQueueCount] = useState<number>(0);
-  const [lastReadActivityTimestamp, setLastReadActivityTimestamp] = useState<number>(0);
+  const [lastReadActivityTimestamp, setLastReadActivityTimestamp] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0;
+    try {
+      const stored = localStorage.getItem('siep_last_read_activity');
+      return stored ? Number(stored) : 0;
+    } catch {
+      return 0;
+    }
+  });
   const [isManualSyncing, setIsManualSyncing] = useState(false);
 
-  // Core leadership credentials
+  const hasFreshTasksRef = useRef(false);
+  const hasFreshLogsRef = useRef(false);
+
   const [teamCredentials, setTeamCredentials] = useState<Record<string, { password: string; isCustom: boolean }>>({});
   const [memberCredentials, setMemberCredentials] = useState<MemberCredential[]>([]);
 
-  // Local persistence helper
-  const persistTasksLocal = (updatedTasks: Task[]) => {
+  const persistTasksLocal = useCallback((updatedTasks: Task[]) => {
     setTasks(updatedTasks);
     try {
       localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(updatedTasks));
     } catch (e) {
       console.warn('Error saving local tasks cache:', e);
     }
-  };
+  }, []);
 
-  // Fetch updated credentials for Core Leadership
   const loadCredentials = useCallback(() => {
     if (user && isCoreAdmin) {
-      fetch('/api/passwords')
+      fetch('/api/passwords', { cache: 'no-store' })
         .then((res) => res.json())
         .then((data) => {
           if (data.success) {
@@ -60,31 +71,35 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
     loadCredentials();
   }, [loadCredentials, activeTab]);
 
-  // Load tasks and logs from API + offline fallback
   const loadDashboardData = useCallback(async () => {
     if (!user) return;
 
-    // Immediately hydrate from offline caches if available
+    // Hydrate from offline IndexedDB ONLY if network data has not already arrived
     getOfflineCachedTasks().then((cached) => {
-      if (cached && cached.length > 0) setTasks(cached);
+      if (!hasFreshTasksRef.current && cached && cached.length > 0) setTasks(cached);
     });
     getOfflineCachedLogs().then((cached) => {
-      if (cached && cached.length > 0) setLogs(cached);
+      if (!hasFreshLogsRef.current && cached && cached.length > 0) setLogs(cached);
     });
 
     try {
-      const [tasksRes, logsRes] = await Promise.all([fetch('/api/tasks'), fetch('/api/logs')]);
+      const [tasksRes, logsRes] = await Promise.all([
+        fetch('/api/tasks', { cache: 'no-store' }),
+        fetch('/api/logs', { cache: 'no-store' }),
+      ]);
       const tasksData = await tasksRes.json();
       const logsData = await logsRes.json();
 
-      if (tasksData.success && Array.isArray(tasksData.tasks)) {
+      if (tasksRes.ok && tasksData.success && !tasksData.fromOfflineCache && Array.isArray(tasksData.tasks)) {
+        hasFreshTasksRef.current = true;
         persistTasksLocal(tasksData.tasks);
         cacheOfflineTasks(tasksData.tasks);
       }
-      if (tasksData.activities && Array.isArray(tasksData.activities)) {
+      if (Array.isArray(tasksData.activities)) {
         setActivities(tasksData.activities);
       }
-      if (logsData.success && Array.isArray(logsData.logs)) {
+      if (logsRes.ok && logsData.success && !logsData.fromOfflineCache && Array.isArray(logsData.logs)) {
+        hasFreshLogsRef.current = true;
         setLogs(logsData.logs);
         cacheOfflineLogs(logsData.logs);
       }
@@ -93,38 +108,64 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
     } finally {
       setLoadingData(false);
     }
-  }, [user]);
+  }, [user, persistTasksLocal]);
 
-  // Listen to background sync updates
+  // Listen to background sync updates, window focus, and tab visibility
   useEffect(() => {
-    const handleSync = () => {
-      loadDashboardData();
+    const handleSync = () => loadDashboardData();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') loadDashboardData();
     };
     window.addEventListener('siep_task_synced', handleSync);
     window.addEventListener('siep_log_synced', handleSync);
+    window.addEventListener('focus', handleSync);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       window.removeEventListener('siep_task_synced', handleSync);
       window.removeEventListener('siep_log_synced', handleSync);
+      window.removeEventListener('focus', handleSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [loadDashboardData]);
 
   useEffect(() => {
-    if (user) {
-      loadDashboardData();
-    }
+    if (!user) return;
+    const initTimer = setTimeout(() => {
+      void loadDashboardData();
+    }, 0);
+    return () => clearTimeout(initTimer);
   }, [user, loadDashboardData]);
 
-  // Initialize last read activity timestamp from localStorage
+  // Real-time Firestore task listener so task additions/stage changes reflect instantly on all devices
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem('siep_last_read_activity');
-      if (stored) {
-        setLastReadActivityTimestamp(Number(stored));
+    if (!user || !isFirebaseConfigured() || !db) return;
+    const unsubscribe = onSnapshot(
+      collection(db, 'tasks'),
+      (snapshot) => {
+        const liveTasks: Task[] = snapshot.docs
+          .map((d) => {
+            const data = d.data();
+            return normalizeTask({
+              ...data,
+              id: d.id,
+              teamId: (data.teamId || 'core') as TeamId,
+              status: (data.status || 'todo') as TaskStatus,
+              priority: (data.priority || 'medium') as TaskPriority,
+            });
+          })
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        hasFreshTasksRef.current = true;
+        persistTasksLocal(liveTasks);
+        cacheOfflineTasks(liveTasks);
+      },
+      (err) => {
+        console.warn('Realtime Firestore tasks listener notice:', err);
       }
-    } catch {}
-  }, []);
+    );
+    return () => unsubscribe();
+  }, [user, persistTasksLocal]);
 
-  // Real-Time 10s Live Sync Engine + Outbox Queue Monitoring
+  // 10s Live Sync Fallback + Outbox Queue Monitoring
   useEffect(() => {
     const checkQueue = async () => {
       try {
@@ -132,19 +173,19 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
         setPendingQueueCount(items.filter((it) => it.status === 'queued').length);
       } catch {}
     };
-
     checkQueue();
 
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
-        fetch('/api/tasks')
-          .then((res) => res.json())
+        fetch('/api/tasks', { cache: 'no-store' })
+          .then((res) => (res.ok ? res.json() : null))
           .then((data) => {
-            if (data.success && Array.isArray(data.tasks)) {
-              setTasks(data.tasks);
+            if (data?.success && !data.fromOfflineCache && Array.isArray(data.tasks)) {
+              hasFreshTasksRef.current = true;
+              persistTasksLocal(data.tasks);
               cacheOfflineTasks(data.tasks);
             }
-            if (data.activities && Array.isArray(data.activities)) {
+            if (Array.isArray(data?.activities)) {
               setActivities(data.activities);
             }
           })
@@ -154,9 +195,8 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
     }, 10000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [persistTasksLocal]);
 
-  // Manual fast sync trigger for mobile bottom hub
   const handleManualSync = async () => {
     setIsManualSyncing(true);
     try {

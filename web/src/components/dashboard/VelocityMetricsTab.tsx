@@ -3,8 +3,9 @@
 import React, { useState, useMemo } from 'react';
 import { TEAMS, TEAMS_LIST } from '@/lib/teams';
 import { ROSTER_MEMBERS } from '@/lib/members';
-import { Task, WorkLog, TeamId } from '@/lib/types';
+import { Task, WorkLog } from '@/lib/types';
 import { DashboardTab } from '@/types/dashboard';
+import { getLogWorkStatus } from '@/components/log/logConfig';
 import OperationsBanner from './OperationsBanner';
 import StatCard from './StatCard';
 
@@ -35,14 +36,11 @@ export default function VelocityMetricsTab({
   const overallProgressPct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
   const testLogsCount = useMemo(() => {
-    return logs.filter((l) => {
-      const txt = `${l.stepTitle || ''} ${l.description || ''}`.toLowerCase();
-      return txt.includes('test') || txt.includes('dyno') || l.status === 'testing';
-    }).length;
+    return logs.filter((l) => getLogWorkStatus(l) === 'testing').length;
   }, [logs]);
 
   const validatedCount = useMemo(() => {
-    return logs.filter((l) => Boolean(l.videoUrl || l.driveFileId || l.status === 'completed')).length;
+    return logs.filter((l) => Boolean(l.videoUrl || l.driveFileId || getLogWorkStatus(l) === 'completed')).length;
   }, [logs]);
 
   const blockedRadarTasks = useMemo(() => {
@@ -104,7 +102,7 @@ export default function VelocityMetricsTab({
       completedTasks,
       testsConducted: testLogsCount,
       validatedMilestones: validatedCount,
-      totalBuildLogs: logs.length || 68,
+      totalBuildLogs: logs.length,
       squads: squadMetrics.map((s) => ({
         squad: s.team.name,
         completion: `${s.pct}%`,
@@ -141,7 +139,7 @@ export default function VelocityMetricsTab({
       />
 
       {/* 5 Stat Cards in a row matching Mockup 5 */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-3.5">
         <StatCard
           label="Overall Progress"
           value={`${overallProgressPct}%`}
@@ -520,30 +518,47 @@ export default function VelocityMetricsTab({
         </div>
 
         {reportTab === 'overview' ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-sans">
-              <thead>
-                <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase">
-                  <th className="py-2.5 px-3">Member</th>
-                  <th className="py-2.5 px-3">Squad</th>
-                  <th className="py-2.5 px-3">Workshop Hours</th>
-                  <th className="py-2.5 px-3">Completed Tasks</th>
-                  <th className="py-2.5 px-3">Active Tasks</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {memberContributions.slice(0, 10).map((mc, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-3 font-semibold text-slate-900">{mc.member.name}</td>
-                    <td className="py-2.5 px-3 text-slate-600">{TEAMS[mc.member.teamId]?.name || mc.member.teamId}</td>
-                    <td className="py-2.5 px-3 font-bold text-slate-900">{mc.hours} hrs</td>
-                    <td className="py-2.5 px-3 text-emerald-600 font-semibold">{mc.done}</td>
-                    <td className="py-2.5 px-3 text-amber-600 font-semibold">{mc.active}</td>
+          <>
+            <div className="md:hidden divide-y divide-slate-100">
+              {memberContributions.slice(0, 10).map((mc, idx) => (
+                <div key={idx} className="py-3 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-900 truncate">{mc.member.name}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{TEAMS[mc.member.teamId]?.shortName || mc.member.teamId}</p>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0 text-[11px]">
+                    <span className="font-bold text-slate-800">{mc.hours}h</span>
+                    <span className="text-emerald-600 font-semibold">{mc.done} done</span>
+                    <span className="text-amber-600 font-semibold">{mc.active} active</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs font-sans">
+                <thead>
+                  <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase">
+                    <th className="py-2.5 px-3">Member</th>
+                    <th className="py-2.5 px-3">Squad</th>
+                    <th className="py-2.5 px-3">Workshop Hours</th>
+                    <th className="py-2.5 px-3">Completed Tasks</th>
+                    <th className="py-2.5 px-3">Active Tasks</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {memberContributions.slice(0, 10).map((mc, idx) => (
+                    <tr key={idx} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-3 font-semibold text-slate-900">{mc.member.name}</td>
+                      <td className="py-2.5 px-3 text-slate-600">{TEAMS[mc.member.teamId]?.name || mc.member.teamId}</td>
+                      <td className="py-2.5 px-3 font-bold text-slate-900">{mc.hours} hrs</td>
+                      <td className="py-2.5 px-3 text-emerald-600 font-semibold">{mc.done}</td>
+                      <td className="py-2.5 px-3 text-amber-600 font-semibold">{mc.active}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         ) : (
           <div className="space-y-2">
             {blockedRadarTasks.length === 0 ? (

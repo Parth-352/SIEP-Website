@@ -94,9 +94,9 @@ export default function MaterialsFilterBar({
         </div>
 
         {/* Search & Squad Filter Controls */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto">
           {/* Search Input matching other tabs */}
-          <div className="relative">
+          <div className="relative w-full sm:w-56 lg:w-72">
             <input
               type="text"
               placeholder="Search materials, PDFs, tags, BMS, FEA..."
@@ -105,7 +105,7 @@ export default function MaterialsFilterBar({
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-56 lg:w-72 pl-9 pr-8 py-2 rounded-xl bg-white border border-slate-200 text-xs font-sans text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-orange-500 focus:outline-none shadow-xs"
+              className="w-full pl-9 pr-8 py-2 rounded-xl bg-white border border-slate-200 text-xs font-sans text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-orange-500 focus:outline-none shadow-xs"
             />
             <svg
               className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none"

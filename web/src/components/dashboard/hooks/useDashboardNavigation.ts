@@ -28,6 +28,8 @@ export function useDashboardNavigation({
     if (tabParam) {
       if (tabParam === 'kanban' || tabParam === 'tasks') {
         setActiveTab('team_tasks');
+      } else if (tabParam === 'reports') {
+        setActiveTab('metrics');
       } else if (
         [
           'dashboard',
@@ -51,7 +53,12 @@ export function useDashboardNavigation({
   useEffect(() => {
     const handleCustomTab = (e: Event) => {
       const rawDetail = (e as CustomEvent).detail;
-      const detail = (rawDetail === 'tasks' || rawDetail === 'kanban') ? 'team_tasks' : rawDetail;
+      const detail =
+        rawDetail === 'tasks' || rawDetail === 'kanban'
+          ? 'team_tasks'
+          : rawDetail === 'reports'
+          ? 'metrics'
+          : rawDetail;
       if (
         detail &&
         [

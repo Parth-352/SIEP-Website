@@ -5,8 +5,8 @@ import { ROSTER_MEMBERS } from './members';
  * Defensive normalizer ensuring any task object (from local JSON, API, or Firestore)
  * always has guaranteed arrays and booleans for sprint subtasks, comments, and blockers.
  */
-export function normalizeTask(raw: any): Task {
-  if (!raw || typeof raw !== 'object') {
+export function normalizeTask(rawInput: Partial<Task> | Record<string, unknown> | null | undefined): Task {
+  if (!rawInput || typeof rawInput !== 'object') {
     return {
       id: `task-${Date.now()}`,
       title: 'Untitled Task',
@@ -25,15 +25,16 @@ export function normalizeTask(raw: any): Task {
       blockerReason: '',
     };
   }
+  const raw = rawInput as Record<string, unknown>;
 
   const assignedMembers: string[] = Array.isArray(raw.assignedMembers)
-    ? raw.assignedMembers
+    ? (raw.assignedMembers as string[])
     : typeof raw.assignedMembers === 'string'
     ? raw.assignedMembers.split(',').map((s: string) => s.trim()).filter(Boolean)
     : [];
 
   const subtasks: SubTask[] = Array.isArray(raw.subtasks)
-    ? raw.subtasks.map((st: any, idx: number) => ({
+    ? (raw.subtasks as Record<string, unknown>[]).map((st, idx: number) => ({
         id: String(st.id || `st-${idx}-${Date.now()}`),
         text: String(st.text || ''),
         completed: Boolean(st.completed),
@@ -43,26 +44,26 @@ export function normalizeTask(raw: any): Task {
     : [];
 
   const comments: TaskComment[] = Array.isArray(raw.comments)
-    ? raw.comments.map((c: any, idx: number) => ({
+    ? (raw.comments as Record<string, unknown>[]).map((c, idx: number) => ({
         id: String(c.id || `c-${idx}-${Date.now()}`),
         authorId: String(c.authorId || ''),
         authorName: String(c.authorName || 'Team Member'),
-        authorTeam: c.authorTeam || undefined,
+        authorTeam: (c.authorTeam as Task['teamId']) || undefined,
         text: String(c.text || ''),
         createdAt: Number(c.createdAt || Date.now()),
       }))
     : [];
 
   return {
-    ...raw,
+    ...(raw as Partial<Task>),
     id: String(raw.id || `task-${Date.now()}`),
     title: String(raw.title || ''),
     description: String(raw.description || ''),
-    teamId: raw.teamId || 'core',
+    teamId: (raw.teamId as Task['teamId']) || 'core',
     assignedMembers,
-    status: raw.status || 'todo',
-    priority: raw.priority || 'medium',
-    dueDate: raw.dueDate || undefined,
+    status: (raw.status as Task['status']) || 'todo',
+    priority: (raw.priority as Task['priority']) || 'medium',
+    dueDate: raw.dueDate ? String(raw.dueDate) : undefined,
     createdAt: Number(raw.createdAt || Date.now()),
     updatedAt: Number(raw.updatedAt || Date.now()),
     subtasks,
@@ -71,6 +72,10 @@ export function normalizeTask(raw: any): Task {
     actualHours: Number(raw.actualHours || 0),
     isBlocked: Boolean(raw.isBlocked),
     blockerReason: String(raw.blockerReason || ''),
+    createdBy: raw.createdBy ? String(raw.createdBy) : undefined,
+    createdByEmail: raw.createdByEmail ? String(raw.createdByEmail) : undefined,
+    lastReminderAt: raw.lastReminderAt ? Number(raw.lastReminderAt) : undefined,
+    lastNotifiedStatus: (raw.lastNotifiedStatus as Task['status']) || undefined,
   };
 }
 

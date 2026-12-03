@@ -47,7 +47,7 @@ export function getMemberLeadDomains(
     return Array.from(new Set(m.leadDomains));
   }
   if (m.isLead) {
-    const list = getMemberDomains(m as any);
+    const list = getMemberDomains(m);
     const nonCore = list.filter((d) => d !== 'core');
     return nonCore.length > 0 ? [nonCore[0]] : [];
   }
@@ -372,7 +372,17 @@ export function isMemberLead(emailOrName: string): boolean {
   const m = ROSTER_MEMBERS.find(
     (mem) => mem.email.toLowerCase() === clean || mem.name.toLowerCase() === clean
   );
-  if (m) return Boolean(m.isLead || m.isCore);
+  if (m) {
+    const r = (m.role || '').toLowerCase();
+    return Boolean(
+      m.isLead ||
+      m.isCore ||
+      (m.tier && m.tier <= 2) ||
+      r.includes('captain') ||
+      r.includes('lead') ||
+      r.includes('core')
+    );
+  }
   return isMemberCore(emailOrName);
 }
 

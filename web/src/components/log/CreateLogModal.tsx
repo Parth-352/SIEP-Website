@@ -45,7 +45,7 @@ export default function CreateLogModal({
   const [stepTitle, setStepTitle] = useState(initialTitle);
   const [targetStatus, setTargetStatus] = useState<LogWorkStatus>(initialStatus);
   const [targetTeamId, setTargetTeamId] = useState<TeamId>(
-    initialTeamId || (user?.teamId && user.teamId !== 'core' ? user.teamId : 'chassis')
+    initialTeamId || (user?.teamId && user.teamId !== 'core' ? user.teamId : 'mechanical')
   );
   const [authorName, setAuthorName] = useState(user?.displayName || '');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);

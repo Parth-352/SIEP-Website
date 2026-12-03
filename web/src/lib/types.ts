@@ -57,6 +57,10 @@ export interface InAppNotification {
   title: string;
   message: string;
   taskId?: string;
+  kind?: 'assignment' | 'stage_change' | 'reminder' | 'review_needed';
+  taskStatus?: TaskStatus;
+  teamId?: TeamId;
+  targetUrl?: string;
   createdAt: number;
   read: boolean;
 }
@@ -135,6 +139,10 @@ export interface Task {
   actualHours?: number;
   isBlocked?: boolean;
   blockerReason?: string;
+  createdBy?: string;
+  createdByEmail?: string;
+  lastReminderAt?: number;
+  lastNotifiedStatus?: TaskStatus;
 }
 
 export interface DriveUploadResponse {

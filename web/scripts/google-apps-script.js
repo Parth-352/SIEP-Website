@@ -68,6 +68,8 @@ function doPost(e) {
 
     if (action === "sendInquiryMail") {
       return handleSendInquiryMail(data);
+    } else if (action === "sendTaskNotification" || action === "sendTaskAssignmentNotification") {
+      return handleSendTaskNotification(data);
     } else if (action === "sendForgotPasswordOTP") {
       return handleSendForgotPasswordOTP(data);
     } else if (action === "updateTeamPassword") {
@@ -497,6 +499,75 @@ function handleGetTeamPasswords() {
       success: false,
       error: "Error getting passwords: " + err.toString()
     });
+  }
+}
+
+/**
+ * Handles task lifecycle emails: assignment, stage transitions (Assigned -> In Progress -> Under Review),
+ * and 3-hourly work reminders. Never sends once completed (status === 'done').
+ */
+function handleSendTaskNotification(data) {
+  try {
+    var status = String(data.status || "todo");
+    if (status === "done") {
+      return responseJSON({ success: true, skipped: true, reason: "Task completed" });
+    }
+    var to = data.to;
+    if (!to) {
+      return responseJSON({ success: false, error: "Recipient email is required" });
+    }
+
+    var eventType = data.eventType || "assigned";
+    var recipientName = data.recipientName || "Engineer";
+    var taskTitle = data.taskTitle || "Untitled Deliverable";
+    var taskDesc = data.taskDescription || "Review task deliverables in the Riders Bay portal.";
+    var teamName = data.teamName || data.teamId || "SIEP Squad";
+    var stageLabel = data.stageLabel || "Assigned";
+    var prevLabel = data.previousStageLabel || "";
+    var priority = String(data.priority || "medium").toUpperCase();
+    var dueDate = data.dueDate || "Unscheduled";
+    var assignedBy = data.assignedBy || "Leadership";
+    var timestamp = data.timestamp || new Date().toLocaleString();
+    var taskUrl = "https://ridersbay.vercel.app/dashboard?tab=team_tasks" + (data.taskId ? "&taskId=" + encodeURIComponent(data.taskId) : "");
+
+    var badgeText = eventType === "reminder" ? "3-HOUR WORK REMINDER" : eventType === "stage_change" ? "STAGE UPDATE" : "NEW TASK ASSIGNED";
+    var accentColor = eventType === "reminder" ? "#D97706" : eventType === "stage_change" ? "#7C3AED" : "#F97316";
+    var headline = eventType === "reminder"
+      ? "Active Work Reminder (" + stageLabel + ")"
+      : eventType === "stage_change"
+      ? "Stage Moved: " + (prevLabel ? prevLabel + " -> " : "") + stageLabel
+      : "Task Assigned (" + stageLabel + ")";
+
+    var htmlBody =
+      '<div style="font-family: -apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, sans-serif; max-width: 620px; margin: 0 auto; border: 1px solid #E5E7EB; border-radius: 14px; overflow: hidden; background-color: #FFFFFF;">' +
+        '<div style="background-color: #1F242E; padding: 24px 28px; color: #FFFFFF; border-bottom: 3px solid ' + accentColor + ';">' +
+          '<div style="color: ' + accentColor + '; font-size: 11px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase;">SIEP 7.0 // ' + badgeText + '</div>' +
+          '<h1 style="margin: 6px 0 0 0; font-size: 20px; font-weight: 800;">' + taskTitle + '</h1>' +
+        '</div>' +
+        '<div style="padding: 26px; color: #1F2937; font-size: 14px; line-height: 1.6;">' +
+          '<p style="margin: 0 0 16px 0;">Hi <strong>' + recipientName + '</strong>, ' + headline + '.</p>' +
+          '<table style="width: 100%; border-collapse: collapse; margin-bottom: 18px;">' +
+            '<tr><td style="padding: 6px 0; color: #6B7280; width: 135px; font-weight: 600;">Current Stage:</td><td style="padding: 6px 0; font-weight: 700; color: ' + accentColor + ';">' + stageLabel + '</td></tr>' +
+            '<tr><td style="padding: 6px 0; color: #6B7280; font-weight: 600;">Subsystem:</td><td style="padding: 6px 0; font-weight: 700;">' + teamName + '</td></tr>' +
+            '<tr><td style="padding: 6px 0; color: #6B7280; font-weight: 600;">Priority:</td><td style="padding: 6px 0; font-weight: 700;">' + priority + '</td></tr>' +
+            '<tr><td style="padding: 6px 0; color: #6B7280; font-weight: 600;">Due Date:</td><td style="padding: 6px 0;">' + dueDate + '</td></tr>' +
+            '<tr><td style="padding: 6px 0; color: #6B7280; font-weight: 600;">Updated By:</td><td style="padding: 6px 0;">' + assignedBy + ' (' + timestamp + ')</td></tr>' +
+          '</table>' +
+          '<div style="background-color: #F8FAFC; padding: 14px; border-radius: 8px; border: 1px solid #E2E8F0; margin-bottom: 20px;">' + taskDesc + '</div>' +
+          '<a href="' + taskUrl + '" style="display: inline-block; background-color: #1F242E; color: #FFFFFF; padding: 11px 20px; border-radius: 10px; text-decoration: none; font-weight: 700; font-size: 13px;">Open Task Board</a>' +
+          '<div style="margin-top: 20px; padding-top: 12px; border-top: 1px solid #F1F5F9; font-size: 11px; color: #94A3B8;">3-hourly reminders run while active and stop automatically once Completed.</div>' +
+        '</div>' +
+      '</div>';
+
+    MailApp.sendEmail({
+      to: to,
+      subject: "[" + teamName + "] " + headline + ": " + taskTitle,
+      htmlBody: htmlBody
+    });
+
+    return responseJSON({ success: true, message: "Task notification sent to " + to });
+  } catch (err) {
+    return responseJSON({ success: false, error: "Task email error: " + err.toString() });
   }
 }
 

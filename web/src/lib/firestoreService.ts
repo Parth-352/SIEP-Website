@@ -36,6 +36,10 @@ export async function getFirestoreTasks(teamId?: TeamId | string): Promise<Task[
         actualHours: Number(data.actualHours || 0),
         isBlocked: Boolean(data.isBlocked),
         blockerReason: data.blockerReason || '',
+        createdBy: data.createdBy || undefined,
+        createdByEmail: data.createdByEmail || undefined,
+        lastReminderAt: data.lastReminderAt ? Number(data.lastReminderAt) : undefined,
+        lastNotifiedStatus: (data.lastNotifiedStatus || undefined) as TaskStatus | undefined,
       });
     });
 
@@ -71,6 +75,10 @@ export async function saveFirestoreTask(task: Task): Promise<boolean> {
       actualHours: Number(task.actualHours || 0),
       isBlocked: Boolean(task.isBlocked),
       blockerReason: task.blockerReason || '',
+      createdBy: task.createdBy || null,
+      createdByEmail: task.createdByEmail || null,
+      lastReminderAt: task.lastReminderAt || null,
+      lastNotifiedStatus: task.lastNotifiedStatus || null,
     }, { merge: true });
     return true;
   } catch (err) {

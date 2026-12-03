@@ -339,8 +339,8 @@ export default function MaterialsTab({ user, isCore, isLead }: MaterialsTabProps
 
   return (
     <>
-      {/* Desktop Materials View Workspace (hidden md:block) */}
-      <div className="hidden md:block space-y-6">
+      {/* Unified Responsive Materials Workspace (Mobile & Desktop) */}
+      <div className="space-y-5 sm:space-y-6">
         {/* Operations Hero Banner matching Dashboard, Tasks, Build Log, Teams, Reports */}
         <OperationsBanner
           subtitle="PROJECT OPERATIONS"

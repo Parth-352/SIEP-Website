@@ -1,18 +1,23 @@
 "use client";
 
 import React from 'react';
-import { TEAMS_LIST } from '@/lib/teams';
 import { Task } from '@/lib/types';
 
+export type DesktopTaskFilterPill = 'all' | 'my' | 'todo' | 'in_progress' | 'review' | 'done';
+
 interface DesktopTaskControlsProps {
-  desktopFilterPill: 'all' | 'my' | 'assigned' | 'review' | 'completed';
-  setDesktopFilterPill: (pill: 'all' | 'my' | 'assigned' | 'review' | 'completed') => void;
+  isCoreAdmin: boolean;
+  domainViewScope: 'assigned' | 'all';
+  setDomainViewScope: (scope: 'assigned' | 'all') => void;
+  desktopFilterPill: DesktopTaskFilterPill;
+  setDesktopFilterPill: (pill: DesktopTaskFilterPill) => void;
   setDesktopTablePage: (page: number) => void;
   totalTasksCount: number;
   myAssignedCount: number;
-  desktopAssignedCount: number;
-  desktopReviewCount: number;
-  desktopDoneCount: number;
+  todoCount: number;
+  inProgressCount: number;
+  reviewCount: number;
+  doneCount: number;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   isFilterDropdownOpen: boolean;
@@ -21,20 +26,25 @@ interface DesktopTaskControlsProps {
   setSelectedSubsystemFilter: (val: string) => void;
   selectedPriorityFilter: string;
   setSelectedPriorityFilter: (val: string) => void;
-  tasks: Task[];
+  availableSquads: { id: string; shortName: string; name: string }[];
+  scopedTasks: Task[];
   desktopViewMode: 'table' | 'kanban';
   setDesktopViewMode: (mode: 'table' | 'kanban') => void;
 }
 
 export default function DesktopTaskControls({
+  isCoreAdmin,
+  domainViewScope,
+  setDomainViewScope,
   desktopFilterPill,
   setDesktopFilterPill,
   setDesktopTablePage,
   totalTasksCount,
   myAssignedCount,
-  desktopAssignedCount,
-  desktopReviewCount,
-  desktopDoneCount,
+  todoCount,
+  inProgressCount,
+  reviewCount,
+  doneCount,
   searchQuery,
   setSearchQuery,
   isFilterDropdownOpen,
@@ -43,31 +53,34 @@ export default function DesktopTaskControls({
   setSelectedSubsystemFilter,
   selectedPriorityFilter,
   setSelectedPriorityFilter,
-  tasks,
+  availableSquads,
+  scopedTasks,
   desktopViewMode,
   setDesktopViewMode,
 }: DesktopTaskControlsProps) {
+  const pills: { id: DesktopTaskFilterPill; label: string; count: number }[] = [
+    { id: 'all', label: 'All Tasks', count: totalTasksCount },
+    { id: 'my', label: 'My Tasks', count: myAssignedCount },
+    { id: 'todo', label: 'To Do', count: todoCount },
+    { id: 'in_progress', label: 'In Progress', count: inProgressCount },
+    { id: 'review', label: 'Under Review', count: reviewCount },
+    { id: 'done', label: 'Completed', count: doneCount },
+  ];
+
   return (
     <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-      {/* Filter Pills on the left */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
-        {[
-          { id: 'all', label: 'All Tasks', count: totalTasksCount },
-          { id: 'my', label: 'My Tasks', count: myAssignedCount },
-          { id: 'assigned', label: 'Assigned', count: desktopAssignedCount },
-          { id: 'review', label: 'Review', count: desktopReviewCount },
-          { id: 'completed', label: 'Completed', count: desktopDoneCount },
-        ].map((pill) => {
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 hide-scrollbar">
+        {pills.map((pill) => {
           const isActive = desktopFilterPill === pill.id;
           return (
             <button
               key={pill.id}
               type="button"
               onClick={() => {
-                setDesktopFilterPill(pill.id as any);
+                setDesktopFilterPill(pill.id);
                 setDesktopTablePage(1);
               }}
-              className={`px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-xs ${
+              className={`px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-xs ${
                 isActive
                   ? 'bg-[#0e131f] text-white shadow-sm'
                   : 'bg-white text-slate-700 border border-slate-200/80 hover:bg-slate-50'
@@ -86,10 +99,41 @@ export default function DesktopTaskControls({
         })}
       </div>
 
-      {/* Search, Filters Dropdown, and View Mode Switcher on the right */}
-      <div className="flex items-center gap-2.5 self-start xl:self-auto shrink-0">
-        {/* Search Input */}
-        <div className="relative w-64 lg:w-72">
+      <div className="flex items-center gap-2.5 self-start xl:self-auto shrink-0 flex-wrap">
+        {isCoreAdmin && (
+          <div className="p-1 rounded-xl bg-slate-100 border border-slate-200 flex items-center gap-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => {
+                setDomainViewScope('assigned');
+                setDesktopTablePage(1);
+              }}
+              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                domainViewScope === 'assigned'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              My Squads
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDomainViewScope('all');
+                setDesktopTablePage(1);
+              }}
+              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                domainViewScope === 'all'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              All 8 Squads
+            </button>
+          </div>
+        )}
+
+        <div className="relative w-56 lg:w-64">
           <input
             type="text"
             value={searchQuery}
@@ -122,7 +166,6 @@ export default function DesktopTaskControls({
           )}
         </div>
 
-        {/* Filters Trigger with Dropdown */}
         <div className="relative">
           <button
             type="button"
@@ -142,9 +185,8 @@ export default function DesktopTaskControls({
             )}
           </button>
 
-          {/* Filters Dropdown Card */}
           {isFilterDropdownOpen && (
-            <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-4 z-50 text-slate-800 space-y-3 font-sans animate-in fade-in zoom-in-95 duration-100">
+            <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-4 z-50 text-slate-800 space-y-3 font-sans">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                 <span className="text-xs font-bold text-slate-900">Task Filters</span>
                 <button
@@ -160,7 +202,6 @@ export default function DesktopTaskControls({
                 </button>
               </div>
 
-              {/* Subsystem filter */}
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-500 uppercase">Squad / Subsystem</label>
                 <select
@@ -171,16 +212,17 @@ export default function DesktopTaskControls({
                   }}
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white text-slate-800 focus:ring-1 focus:ring-orange-500 focus:outline-none"
                 >
-                  <option value="all">All Squads ({tasks.length})</option>
-                  {TEAMS_LIST.map((tm) => (
+                  <option value="all">
+                    {availableSquads.length > 1 ? `All Squads (${scopedTasks.length})` : 'My Squad'}
+                  </option>
+                  {availableSquads.map((tm) => (
                     <option key={tm.id} value={tm.id}>
-                      {tm.shortName} ({tasks.filter((t) => t.teamId === tm.id).length})
+                      {tm.shortName} ({scopedTasks.filter((t) => t.teamId === tm.id).length})
                     </option>
                   ))}
                 </select>
               </div>
 
-              {/* Priority filter */}
               <div className="space-y-1">
                 <label className="text-[11px] font-semibold text-slate-500 uppercase">Priority</label>
                 <select
@@ -202,12 +244,11 @@ export default function DesktopTaskControls({
           )}
         </div>
 
-        {/* View Mode Switcher (Table vs Kanban) */}
         <div className="p-1 rounded-xl bg-slate-100 border border-slate-200 flex items-center gap-1 text-xs">
           <button
             type="button"
             onClick={() => setDesktopViewMode('table')}
-            title="Table View (Mockup 2)"
+            title="Table View"
             className={`p-1.5 rounded-lg transition-all cursor-pointer ${
               desktopViewMode === 'table'
                 ? 'bg-white text-slate-900 shadow-xs'

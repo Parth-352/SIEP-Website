@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import { Task, WorkLog, ActivityEvent, TeamId, TaskPriority, TaskStatus } from '@/lib/types';
+import { Task, WorkLog, ActivityEvent, UserProfile } from '@/lib/types';
 import { DashboardTab } from '@/types/dashboard';
 import TaskDetailModal from '@/components/TaskDetailModal';
 import TaskCompleteModal from '@/components/TaskCompleteModal';
@@ -15,7 +15,7 @@ import { isTaskAssignedToUser } from '@/lib/taskMatching';
 import { useDashboardTaskActions, useDashboardBackup } from '@/components/dashboard/hooks';
 
 export interface DashboardModalsHostProps {
-  user: any;
+  user: UserProfile | null;
   isCoreAdmin: boolean;
   isCore: boolean;
   isLead: boolean;
@@ -100,11 +100,24 @@ export default function DashboardModalsHost({
             setSelectedTask(null);
           }}
           task={selectedTask}
-          canEdit={Boolean(isCoreAdmin || (user && (user.teamId === selectedTask.teamId || isTaskAssignedToUser(selectedTask, user))))}
+          canEdit={Boolean(
+            isCoreAdmin ||
+            isLead ||
+            (user &&
+              (user.teamId === selectedTask.teamId ||
+                user.secondaryTeams?.includes(selectedTask.teamId) ||
+                isTaskAssignedToUser(selectedTask, user)))
+          )}
           canDelete={Boolean(isCoreAdmin || (user && user.teamId === selectedTask.teamId))}
           isAdmin={isCoreAdmin}
           onTaskUpdated={taskActions.handleModalTaskUpdated}
           onTaskDeleted={taskActions.handleModalTaskDeleted}
+          onCompleteWithVideo={(t) => {
+            setIsDetailModalOpen(false);
+            setSelectedTask(null);
+            setTaskToComplete(t);
+            setIsCompleteModalOpen(true);
+          }}
         />
       )}
 
@@ -132,8 +145,15 @@ export default function DashboardModalsHost({
       <CreateTaskModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        isCoreAdmin={isCoreAdmin}
-        defaultTeam={user?.teamId !== 'core' ? user?.teamId : 'mechanical'}
+        isCoreAdmin={Boolean(isCoreAdmin || isLead)}
+        defaultTeam={user?.teamId && user.teamId !== 'core' ? user.teamId : 'mechanical'}
+        allowedTeams={
+          user
+            ? Array.from(
+                new Set([user.teamId, ...(user.secondaryTeams || [])].filter(Boolean))
+              )
+            : undefined
+        }
         onSubmit={taskActions.handleCreateTask}
       />
 

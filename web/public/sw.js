@@ -1,5 +1,5 @@
 // SIEP Riders Bay Workshop-Optimized Service Worker
-const CACHE_NAME = 'siep-pwa-v2';
+const CACHE_NAME = 'siep-pwa-v3';
 const PRECACHE_ASSETS = [
   '/',
   '/offline.html',
@@ -79,10 +79,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Handle API GET requests with stale-while-revalidate / cache-fallback
-  if (request.url.includes('/api/tasks') || request.url.includes('/api/logs')) {
+  // Handle API GET requests with strict network-first (no HTTP cache) & offline fallback
+  if (
+    request.url.includes('/api/tasks') ||
+    request.url.includes('/api/logs') ||
+    request.url.includes('/api/notifications')
+  ) {
     event.respondWith(
-      fetch(request)
+      fetch(new Request(request, { cache: 'no-store' }))
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const clone = networkResponse.clone();
@@ -96,9 +100,10 @@ self.addEventListener('fetch', (event) => {
           const cache = await caches.open(CACHE_NAME);
           const cached = await cache.match(request);
           if (cached) return cached;
-          return new Response(JSON.stringify({ success: true, fromOfflineCache: true, tasks: [], logs: [] }), {
-            headers: { 'Content-Type': 'application/json' },
-          });
+          return new Response(
+            JSON.stringify({ success: true, fromOfflineCache: true, tasks: [], logs: [], notifications: [] }),
+            { headers: { 'Content-Type': 'application/json' } }
+          );
         })
     );
     return;

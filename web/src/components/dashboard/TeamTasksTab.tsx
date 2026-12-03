@@ -7,7 +7,7 @@ import { SpecialDeadlineFilter } from '@/types/dashboard';
 import { isTaskAssignedToUser } from '@/lib/taskMatching';
 import OperationsBanner from './OperationsBanner';
 import MobileTeamTasksView from './tasks/MobileTeamTasksView';
-import DesktopTaskControls from './tasks/DesktopTaskControls';
+import DesktopTaskControls, { DesktopTaskFilterPill } from './tasks/DesktopTaskControls';
 import DesktopTaskTable from './tasks/DesktopTaskTable';
 import DesktopTaskKanban from './tasks/DesktopTaskKanban';
 
@@ -48,7 +48,6 @@ export default function TeamTasksTab({
   memberDomainIds,
   domainViewScope,
   setDomainViewScope,
-  tasks,
   filteredTasks,
   searchQuery,
   setSearchQuery,
@@ -56,56 +55,62 @@ export default function TeamTasksTab({
   setSelectedPriorityFilter,
   selectedSubsystemFilter,
   setSelectedSubsystemFilter,
-  assignedToMeOnly,
   setAssignedToMeOnly,
-  myAssignedCount,
   specialDeadlineFilter,
   setSpecialDeadlineFilter,
   handleOpenTaskDetail,
   handleMoveStatus,
-  handleQuickAssignToMe,
-  setCardTaskToDelete,
-  cardMenuTaskId,
-  setCardMenuTaskId,
   canApproveCompletion = false,
   handleDragOver,
   handleDrop,
   handleDragStart,
 }: TeamTasksTabProps) {
-  // Mobile single-status tab selection
   const [mobileStatusTab, setMobileStatusTab] = useState<TaskStatus>('todo');
-
-  // Counts for mobile status chips
-  const todoCount = useMemo(() => filteredTasks.filter((t) => t.status === 'todo').length, [filteredTasks]);
-  const inProgressCount = useMemo(() => filteredTasks.filter((t) => t.status === 'in_progress').length, [filteredTasks]);
-  const reviewCount = useMemo(() => filteredTasks.filter((t) => t.status === 'review').length, [filteredTasks]);
-  const doneCount = useMemo(() => filteredTasks.filter((t) => t.status === 'done').length, [filteredTasks]);
-
-  // Desktop state matching Mockup 2
-  const [desktopFilterPill, setDesktopFilterPill] = useState<'all' | 'my' | 'assigned' | 'review' | 'completed'>('all');
+  const [desktopFilterPill, setDesktopFilterPill] = useState<DesktopTaskFilterPill>('all');
+  const [prevSpecialFilter, setPrevSpecialFilter] = useState<SpecialDeadlineFilter>(specialDeadlineFilter);
   const [desktopViewMode, setDesktopViewMode] = useState<'table' | 'kanban'>('table');
   const [desktopTablePage, setDesktopTablePage] = useState<number>(1);
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
   const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(new Set());
 
-  const desktopAssignedCount = useMemo(() => tasks.filter((t) => t.assignedMembers && t.assignedMembers.length > 0).length, [tasks]);
-  const desktopReviewCount = useMemo(() => tasks.filter((t) => t.status === 'review').length, [tasks]);
-  const desktopDoneCount = useMemo(() => tasks.filter((t) => t.status === 'done').length, [tasks]);
+  // Sync incoming KPI filter from DashboardOverviewTab without effect cascading
+  if (specialDeadlineFilter !== prevSpecialFilter) {
+    setPrevSpecialFilter(specialDeadlineFilter);
+    if (
+      specialDeadlineFilter === 'todo' ||
+      specialDeadlineFilter === 'in_progress' ||
+      specialDeadlineFilter === 'review' ||
+      specialDeadlineFilter === 'done'
+    ) {
+      setMobileStatusTab(specialDeadlineFilter);
+      setDesktopFilterPill(specialDeadlineFilter);
+    } else if (specialDeadlineFilter === 'all') {
+      setDesktopFilterPill('all');
+    }
+  }
+
+  const statusCounts = useMemo<Record<TaskStatus, number>>(
+    () => ({
+      todo: filteredTasks.filter((t) => t.status === 'todo').length,
+      in_progress: filteredTasks.filter((t) => t.status === 'in_progress').length,
+      review: filteredTasks.filter((t) => t.status === 'review').length,
+      done: filteredTasks.filter((t) => t.status === 'done').length,
+    }),
+    [filteredTasks]
+  );
+
+  const scopedMyCount = useMemo(
+    () => filteredTasks.filter((t) => isTaskAssignedToUser(t, user)).length,
+    [filteredTasks, user]
+  );
 
   const desktopFilteredTasks = useMemo(() => {
     return filteredTasks.filter((t) => {
-      if (desktopFilterPill === 'my') {
-        return isTaskAssignedToUser(t, user);
-      }
-      if (desktopFilterPill === 'assigned') {
-        return t.assignedMembers && t.assignedMembers.length > 0;
-      }
-      if (desktopFilterPill === 'review') {
-        return t.status === 'review';
-      }
-      if (desktopFilterPill === 'completed') {
-        return t.status === 'done';
-      }
+      if (desktopFilterPill === 'my') return isTaskAssignedToUser(t, user);
+      if (desktopFilterPill === 'todo') return t.status === 'todo';
+      if (desktopFilterPill === 'in_progress') return t.status === 'in_progress';
+      if (desktopFilterPill === 'review') return t.status === 'review';
+      if (desktopFilterPill === 'done') return t.status === 'done';
       return true;
     });
   }, [filteredTasks, desktopFilterPill, user]);
@@ -117,31 +122,38 @@ export default function TeamTasksTab({
     return desktopFilteredTasks.slice(start, start + ITEMS_PER_PAGE);
   }, [desktopFilteredTasks, desktopTablePage]);
 
-  // Squads available to active member (strictly assigned domains unless Core Admin in 'all' view)
+  const showScopeToggle = Boolean(isCoreAdmin || canApproveCompletion);
+
   const availableSquads = useMemo(() => {
-    if (isCoreAdmin && domainViewScope === 'all') {
+    if (showScopeToggle && domainViewScope === 'all') {
       return TEAMS_LIST;
     }
     return TEAMS_LIST.filter((team) => memberDomainIds.includes(team.id));
-  }, [isCoreAdmin, domainViewScope, memberDomainIds]);
+  }, [showScopeToggle, domainViewScope, memberDomainIds]);
 
-  // Tasks visible in the selected mobile status tab
   const visibleMobileTasks = useMemo(
     () => filteredTasks.filter((t) => t.status === mobileStatusTab),
     [filteredTasks, mobileStatusTab]
   );
 
+  const handleSelectStagePill = (pill: DesktopTaskFilterPill) => {
+    if (specialDeadlineFilter !== 'all') setSpecialDeadlineFilter('all');
+    setDesktopFilterPill(pill);
+    setDesktopTablePage(1);
+  };
+
   return (
     <div className="space-y-6">
-      {/* 1. Mobile View (KPI Tiles, Search, Squad Filters, Chips, Card List) */}
       <MobileTeamTasksView
-        filteredTasks={filteredTasks}
+        isCoreAdmin={showScopeToggle}
+        domainViewScope={domainViewScope}
+        setDomainViewScope={setDomainViewScope}
         mobileStatusTab={mobileStatusTab}
-        setMobileStatusTab={setMobileStatusTab}
-        todoCount={todoCount}
-        inProgressCount={inProgressCount}
-        reviewCount={reviewCount}
-        doneCount={doneCount}
+        setMobileStatusTab={(st) => {
+          if (specialDeadlineFilter !== 'all') setSpecialDeadlineFilter('all');
+          setMobileStatusTab(st);
+        }}
+        statusCounts={statusCounts}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         selectedSubsystemFilter={selectedSubsystemFilter}
@@ -151,18 +163,18 @@ export default function TeamTasksTab({
         setAssignedToMeOnly={setAssignedToMeOnly}
         availableSquads={availableSquads}
         visibleMobileTasks={visibleMobileTasks}
+        canApproveCompletion={canApproveCompletion}
         handleOpenTaskDetail={handleOpenTaskDetail}
+        handleMoveStatus={handleMoveStatus}
       />
 
-      {/* 2. Desktop View Workspace (hidden on mobile) */}
       <div className="hidden md:block space-y-6">
-        {/* Operations Hero Banner with + New Task CTA */}
         <OperationsBanner
           subtitle="PROJECT OPERATIONS"
           title="Tasks"
-          description="Create, assign and track work across all teams"
+          description="Create, assign and track work across your squads"
           action={{
-            label: "+ New Task",
+            label: '+ New Task',
             onClick: () => {
               if (typeof window !== 'undefined') {
                 window.dispatchEvent(new CustomEvent('siep_open_create_modal'));
@@ -171,16 +183,34 @@ export default function TeamTasksTab({
           }}
         />
 
-        {/* Desktop Task Controls (Filter pills, Search, Dropdown filter, Mode switcher) */}
+        {specialDeadlineFilter !== 'all' && (
+          <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-4 py-2 text-xs font-sans text-amber-900">
+            <span>
+              Active quick filter: <strong className="uppercase">{specialDeadlineFilter.replace('_', ' ')}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => setSpecialDeadlineFilter('all')}
+              className="font-bold text-orange-600 hover:underline cursor-pointer"
+            >
+              Clear Filter
+            </button>
+          </div>
+        )}
+
         <DesktopTaskControls
+          isCoreAdmin={showScopeToggle}
+          domainViewScope={domainViewScope}
+          setDomainViewScope={setDomainViewScope}
           desktopFilterPill={desktopFilterPill}
-          setDesktopFilterPill={setDesktopFilterPill}
+          setDesktopFilterPill={handleSelectStagePill}
           setDesktopTablePage={setDesktopTablePage}
-          totalTasksCount={tasks.length}
-          myAssignedCount={myAssignedCount}
-          desktopAssignedCount={desktopAssignedCount}
-          desktopReviewCount={desktopReviewCount}
-          desktopDoneCount={desktopDoneCount}
+          totalTasksCount={filteredTasks.length}
+          myAssignedCount={scopedMyCount}
+          todoCount={statusCounts.todo}
+          inProgressCount={statusCounts.in_progress}
+          reviewCount={statusCounts.review}
+          doneCount={statusCounts.done}
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
           isFilterDropdownOpen={isFilterDropdownOpen}
@@ -189,12 +219,12 @@ export default function TeamTasksTab({
           setSelectedSubsystemFilter={setSelectedSubsystemFilter}
           selectedPriorityFilter={selectedPriorityFilter}
           setSelectedPriorityFilter={setSelectedPriorityFilter}
-          tasks={tasks}
+          availableSquads={availableSquads}
+          scopedTasks={filteredTasks}
           desktopViewMode={desktopViewMode}
           setDesktopViewMode={setDesktopViewMode}
         />
 
-        {/* View Mode 1: Uniform Tasks Table Matching Mockup 2 */}
         {desktopViewMode === 'table' ? (
           <DesktopTaskTable
             paginatedTasks={paginatedTasks}
@@ -210,7 +240,6 @@ export default function TeamTasksTab({
             totalPages={totalPages}
           />
         ) : (
-          /* View Mode 2: Kanban Columns Drag and Drop */
           <DesktopTaskKanban
             desktopFilteredTasks={desktopFilteredTasks}
             handleDragOver={handleDragOver}

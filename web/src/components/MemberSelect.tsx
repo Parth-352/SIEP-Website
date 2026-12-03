@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { TeamId } from '@/lib/types';
-import { ROSTER_MEMBERS } from '@/lib/members';
+import { ROSTER_MEMBERS, TeamMemberEntry, getMemberDomains } from '@/lib/members';
 
 interface MemberSelectProps {
   teamId?: TeamId;
@@ -19,6 +19,7 @@ export default function MemberSelect({
   const [search, setSearch] = useState('');
   const [showAllTeams, setShowAllTeams] = useState(false);
   const [customName, setCustomName] = useState('');
+  const [rosterMembers, setRosterMembers] = useState<TeamMemberEntry[]>(ROSTER_MEMBERS);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close when clicking outside
@@ -32,11 +33,42 @@ export default function MemberSelect({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Filter roster
-  const availableMembers = ROSTER_MEMBERS.filter((m) => {
-    const matchesTeam = showAllTeams || !teamId || teamId === 'core' || m.teamId === teamId || m.secondaryTeams?.includes(teamId);
-    const matchesSearch = m.name.toLowerCase().includes(search.toLowerCase()) ||
-      m.role.toLowerCase().includes(search.toLowerCase());
+  // Load latest roster (static + dynamically added members from Firestore)
+  useEffect(() => {
+    let active = true;
+    fetch('/api/members', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.success && Array.isArray(data.members) && data.members.length > 0) {
+          setRosterMembers(data.members);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const searchQuery = search.trim().toLowerCase();
+  const isSearchingWholeTeam = searchQuery.length > 0;
+
+  // When typing a search query, search across the ENTIRE team regardless of teamId
+  const availableMembers = rosterMembers.filter((m) => {
+    const domains = getMemberDomains(m);
+    const matchesTeam =
+      isSearchingWholeTeam ||
+      showAllTeams ||
+      !teamId ||
+      teamId === 'core' ||
+      domains.includes(teamId);
+
+    const matchesSearch =
+      !isSearchingWholeTeam ||
+      m.name.toLowerCase().includes(searchQuery) ||
+      m.role.toLowerCase().includes(searchQuery) ||
+      m.email.toLowerCase().includes(searchQuery) ||
+      domains.some((d) => d.toLowerCase().includes(searchQuery));
+
     return matchesTeam && matchesSearch;
   });
 
@@ -63,8 +95,6 @@ export default function MemberSelect({
 
   return (
     <div className="relative font-sans" ref={dropdownRef}>
-      
-      {/* Selected Pills Container */}
       {selectedMembers.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 mb-2">
           {selectedMembers.map((name) => (
@@ -79,7 +109,7 @@ export default function MemberSelect({
                 className="text-grey hover:text-white transition-colors focus:outline-none p-1.5 sm:p-0.5 -mr-1 sm:mr-0 cursor-pointer"
                 title={`Remove ${name}`}
               >
-                ✕
+                &times;
               </button>
             </span>
           ))}
@@ -93,7 +123,6 @@ export default function MemberSelect({
         </div>
       )}
 
-      {/* Dropdown Toggle Button */}
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
@@ -101,7 +130,7 @@ export default function MemberSelect({
       >
         <span className={selectedMembers.length === 0 ? 'text-grey' : 'font-semibold'}>
           {selectedMembers.length === 0
-            ? 'Tick members present from list...'
+            ? 'Search or select members from any team...'
             : `${selectedMembers.length} member${selectedMembers.length > 1 ? 's' : ''} selected`}
         </span>
         <svg
@@ -114,16 +143,14 @@ export default function MemberSelect({
         </svg>
       </button>
 
-      {/* Floating Checkbox Dropdown Menu */}
       {isOpen && (
         <div className="absolute top-full left-0 right-0 mt-2 z-50 bg-white border border-jet-black/15 rounded-2xl shadow-2xl p-3 animate-in fade-in zoom-in-95 duration-150 max-h-60 sm:max-h-80 flex flex-col">
-          
-          {/* Search & Team Filter Row */}
           <div className="pb-2 mb-2 border-b border-jet-black/10 space-y-2">
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              placeholder="Type name to search whole team..."
               className="w-full px-3 py-1.5 rounded-lg border border-jet-black/15 text-base sm:text-xs font-mono bg-alice-blue/30 focus:outline-none focus:ring-1 focus:ring-orange"
               autoFocus
             />
@@ -131,20 +158,25 @@ export default function MemberSelect({
             {teamId && teamId !== 'core' && (
               <div className="flex items-center justify-between text-[11px] font-mono text-grey px-1">
                 <span>
-                  Showing {showAllTeams ? 'All Team Members' : 'Subsystem Roster'}
+                  {isSearchingWholeTeam
+                    ? 'Searching Entire Team'
+                    : showAllTeams
+                    ? 'Showing All Team Members'
+                    : 'Showing Subsystem Roster'}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowAllTeams(!showAllTeams)}
-                  className="text-orange hover:underline font-bold cursor-pointer"
-                >
-                  {showAllTeams ? 'Filter to my team' : 'Show all teams'}
-                </button>
+                {!isSearchingWholeTeam && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllTeams(!showAllTeams)}
+                    className="text-orange hover:underline font-bold cursor-pointer"
+                  >
+                    {showAllTeams ? 'Filter to subsystem' : 'Show all teams'}
+                  </button>
+                )}
               </div>
             )}
           </div>
 
-          {/* Members Checkbox List */}
           <div className="overflow-y-auto flex-1 space-y-1 pr-1">
             {availableMembers.length === 0 ? (
               <div className="text-center py-4 text-xs font-mono text-grey">
@@ -188,13 +220,13 @@ export default function MemberSelect({
             )}
           </div>
 
-          {/* Custom Name Quick-Adder */}
           <div className="pt-2 mt-2 border-t border-jet-black/10">
             <div className="flex items-center gap-2">
               <input
                 type="text"
                 value={customName}
                 onChange={(e) => setCustomName(e.target.value)}
+                placeholder="Or enter custom name..."
                 className="flex-1 px-2.5 py-1.5 rounded-lg border border-jet-black/15 text-base sm:text-xs font-mono bg-alice-blue/30 focus:outline-none focus:ring-1 focus:ring-orange"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -212,10 +244,8 @@ export default function MemberSelect({
               </button>
             </div>
           </div>
-
         </div>
       )}
-
     </div>
   );
 }
