@@ -223,6 +223,15 @@ export default function DesktopTaskTable({
 
                     <td className="py-3.5 pr-6 pl-3 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
+                        {task.status === 'todo' && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleMoveStatus(e, task.id, 'in_progress')}
+                            className="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-bold border border-amber-200 transition-colors cursor-pointer"
+                          >
+                            Start Work
+                          </button>
+                        )}
                         {task.status === 'in_progress' && (
                           <button
                             type="button"

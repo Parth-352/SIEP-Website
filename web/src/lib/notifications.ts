@@ -22,7 +22,7 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const STORAGE_KEY_READ = 'siep_read_notifications_v1';
 
 const STAGE_LABEL: Record<TaskStatus, string> = {
-  todo: 'Assigned',
+  todo: 'To Do',
   in_progress: 'In Progress',
   review: 'Under Review',
   done: 'Completed',

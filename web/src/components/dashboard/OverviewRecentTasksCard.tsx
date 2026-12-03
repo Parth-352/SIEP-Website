@@ -2,19 +2,24 @@
 
 import React, { useMemo, useState } from 'react';
 import { Task, TaskStatus, TeamId, UserProfile } from '@/lib/types';
+import { TEAMS } from '@/lib/teams';
 import { getDomainBadge, STATUS_COLUMNS } from '@/constants/dashboard';
 import { TASK_STATUS_META, getPriorityMeta } from '@/components/shared/statusConfig';
 import { isTaskAssignedToUser } from '@/lib/taskMatching';
 import { formatShortDueDate } from '@/utils/dateUtils';
 import { getAvatarColorClass, getMemberInitials } from '@/utils/avatarUtils';
 
+export type DashboardOverviewTaskFilter = 'all' | TaskStatus | 'overdue';
+
 interface OverviewRecentTasksCardProps {
   tasks: Task[];
   user: UserProfile | null;
-  hasLeadAccess: boolean;
   memberDomainIds: TeamId[];
+  activeFilter: DashboardOverviewTaskFilter;
+  onFilterChange: (filter: DashboardOverviewTaskFilter) => void;
+  selectedSquadFilter: string;
+  onClearSquadFilter: () => void;
   onOpenTaskDetail: (task: Task) => void;
-  onViewAllTasks: () => void;
 }
 
 function formatAssignedAgo(ts?: number): string {
@@ -31,93 +36,121 @@ function formatAssignedAgo(ts?: number): string {
 export default function OverviewRecentTasksCard({
   tasks,
   user,
-  hasLeadAccess,
   memberDomainIds,
+  activeFilter,
+  onFilterChange,
+  selectedSquadFilter,
+  onClearSquadFilter,
   onOpenTaskDetail,
-  onViewAllTasks,
 }: OverviewRecentTasksCardProps) {
-  const [stageFilter, setStageFilter] = useState<'all' | TaskStatus>('all');
+  const [search, setSearch] = useState('');
 
-  // Leads (Captain, Vice Captain, Core, Domain Leads) see ALL works;
-  // Members see tasks assigned to them (regardless of domain) + tasks in their domains.
+  // Everyone sees ALL project tasks in Dashboard, sorted strictly last-assigned on top
   const recentTasks = useMemo(() => {
-    const visible = tasks.filter((task) => {
-      if (stageFilter !== 'all' && task.status !== stageFilter) return false;
-      if (hasLeadAccess) return true;
-      const isMyDomain = memberDomainIds.includes(task.teamId);
-      const isAssigned = user ? isTaskAssignedToUser(task, user) : false;
-      const isCreator = Boolean(
-        user?.email &&
-        task.createdByEmail &&
-        task.createdByEmail.toLowerCase() === user.email.toLowerCase().trim()
-      );
-      return isMyDomain || isAssigned || isCreator;
-    });
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const q = search.trim().toLowerCase();
 
-    // Strict order: Last assigned / created task strictly on top
-    return visible.sort(
-      (a, b) => Math.max(b.assignedAt || 0, b.createdAt || 0) - Math.max(a.assignedAt || 0, a.createdAt || 0)
-    );
-  }, [tasks, stageFilter, hasLeadAccess, memberDomainIds, user]);
+    return tasks
+      .filter((task) => {
+        if (selectedSquadFilter !== 'all' && task.teamId !== selectedSquadFilter) return false;
+        if (activeFilter === 'overdue') {
+          if (task.status === 'done' || !task.dueDate) return false;
+          const parts = task.dueDate.split('-');
+          if (parts.length !== 3) return false;
+          const due = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 23, 59, 59);
+          if (due.getTime() >= today.getTime()) return false;
+        } else if (activeFilter !== 'all' && task.status !== activeFilter) {
+          return false;
+        }
+        if (q) {
+          const hit =
+            task.title.toLowerCase().includes(q) ||
+            task.teamId.toLowerCase().includes(q) ||
+            (task.assignedMembers || []).some((m) => m.toLowerCase().includes(q));
+          if (!hit) return false;
+        }
+        return true;
+      })
+      .sort(
+        (a, b) => Math.max(b.assignedAt || 0, b.createdAt || 0) - Math.max(a.assignedAt || 0, a.createdAt || 0)
+      );
+  }, [tasks, activeFilter, selectedSquadFilter, search]);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div>
-          <h3 className="text-sm font-bold text-slate-900 font-sans">Recent Assigned Tasks</h3>
+          <h3 className="text-sm font-bold text-slate-900 font-sans">All Team Tasks</h3>
           <p className="text-xs text-slate-500 font-sans">
-            {hasLeadAccess
-              ? 'All 8 squads visible to Leads — latest assigned on top'
-              : 'Your squads & tasks assigned to you — latest assigned on top'}
+            All project tasks across every squad — latest assigned on top ({recentTasks.length})
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onViewAllTasks}
-          className="text-xs font-semibold text-slate-600 hover:text-orange-600 transition-colors inline-flex items-center gap-1 cursor-pointer shrink-0 self-start sm:self-auto"
-        >
-          <span>Open Task Board</span>
-          <span>&rarr;</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {selectedSquadFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={onClearSquadFilter}
+              className="px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-bold cursor-pointer hover:bg-orange-100"
+            >
+              {TEAMS[selectedSquadFilter as TeamId]?.shortName || selectedSquadFilter} &times;
+            </button>
+          )}
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filter tasks or assignees..."
+            className="w-44 sm:w-56 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-sans text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-orange-500 focus:outline-none"
+          />
+        </div>
       </div>
 
-      {/* Stage Filter Strip (last assigned on top within selected stage) */}
+      {/* Uniform 4 Stages + All + Overdue Filter Strip */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
         <button
           type="button"
-          onClick={() => setStageFilter('all')}
+          onClick={() => onFilterChange('all')}
           className={`px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-all ${
-            stageFilter === 'all'
-              ? 'bg-[#0e131f] text-white shadow-xs'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+            activeFilter === 'all' ? 'bg-[#0e131f] text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
           }`}
         >
-          All ({tasks.filter((t) => hasLeadAccess || memberDomainIds.includes(t.teamId) || (user && isTaskAssignedToUser(t, user))).length})
+          All ({tasks.length})
         </button>
-        {STATUS_COLUMNS.map((col) => (
-          <button
-            key={col.id}
-            type="button"
-            onClick={() => setStageFilter(col.id)}
-            className={`px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-all ${
-              stageFilter === col.id
-                ? 'bg-[#0e131f] text-white shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-            }`}
-          >
-            {col.label}
-          </button>
-        ))}
+        {STATUS_COLUMNS.map((col) => {
+          const count = tasks.filter((t) => t.status === col.id).length;
+          return (
+            <button
+              key={col.id}
+              type="button"
+              onClick={() => onFilterChange(col.id)}
+              className={`px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-all ${
+                activeFilter === col.id ? 'bg-[#0e131f] text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+              }`}
+            >
+              {col.label} ({count})
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => onFilterChange('overdue')}
+          className={`px-3 py-1.5 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-all ${
+            activeFilter === 'overdue' ? 'bg-rose-600 text-white shadow-xs' : 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+          }`}
+        >
+          Overdue
+        </button>
       </div>
 
       {recentTasks.length === 0 ? (
         <div className="py-10 text-center text-xs text-slate-400 font-sans border border-dashed border-slate-200 rounded-xl">
-          No assigned tasks found for this filter.
+          No tasks match the selected stage or filter.
         </div>
       ) : (
-        <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
-          {recentTasks.slice(0, 12).map((task) => {
+        <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+          {recentTasks.map((task) => {
             const domainBadge = getDomainBadge(task.teamId);
             const statusMeta = TASK_STATUS_META[task.status] || TASK_STATUS_META.todo;
             const priorityMeta = getPriorityMeta(task.priority);
@@ -140,16 +173,14 @@ export default function OverviewRecentTasksCard({
                     <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border shrink-0 ${domainBadge.bg}`}>
                       {domainBadge.code}
                     </span>
-                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                      {task.title}
-                    </h4>
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">{task.title}</h4>
                     {isAssignedToMe && (
-                      <span className="px-1.5 py-0.5 rounded bg-orange-500 text-white text-[9px] font-bold uppercase tracking-wider shrink-0">
-                        Assigned to You
+                      <span className="px-1.5 py-0.5 rounded bg-orange-500 text-white text-[9px] font-bold uppercase shrink-0">
+                        Assigned
                       </span>
                     )}
                     {!isAssignedToMe && isMyDomain && (
-                      <span className="px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-200 text-[9px] font-bold uppercase tracking-wider shrink-0">
+                      <span className="px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-200 text-[9px] font-bold uppercase shrink-0">
                         Your Domain
                       </span>
                     )}

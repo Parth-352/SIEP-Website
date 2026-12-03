@@ -23,7 +23,7 @@ const SWEEP_THROTTLE_MS = 5 * 60 * 1000;
 let lastLocalSweepAt = 0;
 
 export const TASK_STAGE_LABELS: Record<TaskStatus, string> = {
-  todo: 'Assigned',
+  todo: 'To Do',
   in_progress: 'In Progress',
   review: 'Under Review',
   done: 'Completed',

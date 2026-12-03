@@ -122,14 +122,13 @@ export default function TeamTasksTab({
     return desktopFilteredTasks.slice(start, start + ITEMS_PER_PAGE);
   }, [desktopFilteredTasks, desktopTablePage]);
 
-  const showScopeToggle = Boolean(isCoreAdmin || canApproveCompletion);
-
   const availableSquads = useMemo(() => {
-    if (showScopeToggle && domainViewScope === 'all') {
+    const nonCore: TeamId[] = memberDomainIds.filter((d) => d !== 'core');
+    if (nonCore.length === 0 && isCoreAdmin) {
       return TEAMS_LIST;
     }
-    return TEAMS_LIST.filter((team) => memberDomainIds.includes(team.id));
-  }, [showScopeToggle, domainViewScope, memberDomainIds]);
+    return TEAMS_LIST.filter((team) => nonCore.includes(team.id));
+  }, [isCoreAdmin, memberDomainIds]);
 
   const visibleMobileTasks = useMemo(
     () => filteredTasks.filter((t) => t.status === mobileStatusTab),
@@ -145,7 +144,7 @@ export default function TeamTasksTab({
   return (
     <div className="space-y-6">
       <MobileTeamTasksView
-        isCoreAdmin={showScopeToggle}
+        isCoreAdmin={false}
         domainViewScope={domainViewScope}
         setDomainViewScope={setDomainViewScope}
         mobileStatusTab={mobileStatusTab}
@@ -201,7 +200,7 @@ export default function TeamTasksTab({
         )}
 
         <DesktopTaskControls
-          isCoreAdmin={showScopeToggle}
+          isCoreAdmin={false}
           domainViewScope={domainViewScope}
           setDomainViewScope={setDomainViewScope}
           desktopFilterPill={desktopFilterPill}

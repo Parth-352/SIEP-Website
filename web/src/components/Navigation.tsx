@@ -68,12 +68,20 @@ export default function Navigation() {
     if (typeof window === 'undefined') return;
     const updateTabFromUrl = () => {
       const params = new URLSearchParams(window.location.search);
-      const tab = params.get('tab') || 'dashboard';
-      setCurrentTab(tab);
+      setCurrentTab(params.get('tab') || 'dashboard');
     };
-    updateTabFromUrl();
+    const handleTabChangeEvent = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail) setCurrentTab(String(detail));
+    };
+    const initTimer = setTimeout(updateTabFromUrl, 0);
     window.addEventListener('popstate', updateTabFromUrl);
-    return () => window.removeEventListener('popstate', updateTabFromUrl);
+    window.addEventListener('siep_tab_change', handleTabChangeEvent);
+    return () => {
+      clearTimeout(initTimer);
+      window.removeEventListener('popstate', updateTabFromUrl);
+      window.removeEventListener('siep_tab_change', handleTabChangeEvent);
+    };
   }, [pathname]);
 
   const handleNavClick = (tabId?: string) => {
@@ -90,7 +98,7 @@ export default function Navigation() {
   const isLog = pathname.startsWith('/log');
 
   const isDashboardActive = isDashboard && (currentTab === 'dashboard' || !currentTab);
-  const isTasksActive = isDashboard && (currentTab === 'team_tasks' || currentTab === 'my_tasks' || currentTab === 'kanban' || currentTab === 'tasks');
+  const isTasksActive = isDashboard && (currentTab === 'team_tasks' || currentTab === 'kanban' || currentTab === 'tasks');
   const isTeamTasksActive = isTasksActive;
   const isBuildLogActive = isLog || (isDashboard && currentTab === 'build_log');
   const isTeamsActive = isDashboard && currentTab === 'teams';
@@ -132,10 +140,7 @@ export default function Navigation() {
 
   const toggleMenu = () => setIsMobileMenuOpen((prev) => !prev);
   const closeMenu = () => setIsMobileMenuOpen(false);
-
-  if (pathname === '/login') {
-    return null;
-  }
+  if (pathname === '/login') return null;
 
   return (
     <>
