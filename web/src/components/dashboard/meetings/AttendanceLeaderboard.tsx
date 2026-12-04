@@ -46,7 +46,7 @@ export default function AttendanceLeaderboard({
                   squadFilter === sq.teamId ? 'text-orange-400' : 'text-emerald-600'
                 }`}
               >
-                {sq.averageRate}%
+                {sq.totalCountable > 0 ? `${sq.averageRate}%` : '—'}
               </span>
             </div>
             <p className={`text-[11px] mt-1 ${squadFilter === sq.teamId ? 'text-slate-300' : 'text-slate-500'}`}>
@@ -133,7 +133,7 @@ export default function AttendanceLeaderboard({
                   <div className="w-20 hidden md:block">
                     <div className="flex justify-between text-[10px] font-bold text-slate-600 mb-0.5">
                       <span>Rate</span>
-                      <span>{row.attendanceRate}%</span>
+                      <span>{row.countableCount > 0 ? `${row.attendanceRate}%` : '—'}</span>
                     </div>
                     <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
                       <div

@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AttendanceStatus, Meeting, UserProfile } from '@/lib/types';
-import { resolveEffectiveMeetingStatus } from '@/lib/meetingStats';
+import { formatMeetingDuration, resolveEffectiveMeetingStatus } from '@/lib/meetingStats';
 import { TEAMS } from '@/lib/teams';
 
 interface MeetingCardProps {
@@ -35,19 +35,49 @@ export default function MeetingCard({
   const [copiedPin, setCopiedPin] = useState(false);
 
   const effectiveStatus = resolveEffectiveMeetingStatus(meeting);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (effectiveStatus !== 'live' || !meeting.actualStart) return;
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [effectiveStatus, meeting.actualStart]);
+
   const cleanEmail = (user.email || '').trim().toLowerCase();
   const myAttendee = meeting.attendees.find((a) => a.email.trim().toLowerCase() === cleanEmail);
   const presentCount = meeting.attendees.filter((a) => a.status === 'present').length;
   const joinedCount = meeting.attendees.filter((a) => a.status === 'joined').length;
 
-  const formattedTime = new Date(meeting.scheduledStart).toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const formatIst = (ts?: number) =>
+    ts
+      ? new Date(ts).toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '';
+
+  const formatClockIst = (ts?: number) =>
+    ts
+      ? new Date(ts).toLocaleTimeString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        })
+      : '';
+
+  const liveElapsedMs =
+    effectiveStatus === 'live' && meeting.actualStart ? Math.max(0, nowMs - meeting.actualStart) : 0;
+  const recordedDurationLabel =
+    effectiveStatus === 'completed'
+      ? formatMeetingDuration(meeting.actualDurationMs, meeting.durationMinutes)
+      : effectiveStatus === 'live' && meeting.actualStart
+      ? formatMeetingDuration(liveElapsedMs)
+      : null;
 
   const callMeetingPatch = async (payload: Record<string, unknown>, label: string) => {
     setBusyAction(label);
@@ -115,10 +145,17 @@ export default function MeetingCard({
   };
 
   const canEnterPin =
-    effectiveStatus !== 'cancelled' &&
+    effectiveStatus === 'live' &&
     meeting.pinActive &&
     myAttendee?.status !== 'present' &&
     myAttendee?.status !== 'excused';
+
+  const handleEndMeeting = async () => {
+    if (!confirm(`End "${meeting.title}" now? The server will lock the exact end time, duration, and attendance.`)) {
+      return;
+    }
+    await callMeetingPatch({ action: 'END_MEETING' }, 'end');
+  };
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-4 sm:p-5 space-y-3.5">
@@ -152,15 +189,43 @@ export default function MeetingCard({
                 ? 'All Squads'
                 : meeting.squadIds.map((id) => TEAMS[id]?.shortName || id.toUpperCase()).join(', ')}
             </span>
-            <span className="text-[11px] text-slate-500 font-medium">{meeting.durationMinutes} min</span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-50 text-slate-500 border border-slate-200">
+              {meeting.meetSource === 'apps_script_calendar' ? 'Calendar API' : 'Host Own Meet'}
+            </span>
+            {recordedDurationLabel && (
+              <span
+                className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-bold ${
+                  effectiveStatus === 'live'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                {effectiveStatus === 'live' ? `Elapsed: ${recordedDurationLabel}` : `Duration: ${recordedDurationLabel}`}
+              </span>
+            )}
           </div>
 
           <h3 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">{meeting.title}</h3>
           {meeting.agenda && <p className="text-xs text-slate-600 leading-relaxed">{meeting.agenda}</p>}
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 pt-0.5">
-            <span className="font-semibold text-slate-700">{formattedTime} IST</span>
-            <span>Host: {meeting.createdBy}</span>
+            {effectiveStatus === 'completed' && meeting.actualStart ? (
+              <span className="font-semibold text-slate-700">
+                Hosted: {formatIst(meeting.actualStart)} &rarr; {formatClockIst(meeting.actualEnd)} IST
+              </span>
+            ) : effectiveStatus === 'live' && meeting.actualStart ? (
+              <span className="font-semibold text-emerald-700">
+                Started: {formatIst(meeting.actualStart)} IST
+              </span>
+            ) : (
+              <span className="font-semibold text-slate-700">
+                Scheduled: {formatIst(meeting.scheduledStart)} IST
+              </span>
+            )}
+            <span>Host: {meeting.startedBy || meeting.createdBy}</span>
+            {effectiveStatus === 'completed' && meeting.endedBy && (
+              <span>Ended by: {meeting.endedBy}</span>
+            )}
             <span>
               Attendance: <strong className="text-slate-800">{presentCount}/{meeting.attendees.length}</strong> present
             </span>
@@ -169,7 +234,7 @@ export default function MeetingCard({
 
         {/* Join CTA */}
         <div className="flex items-center gap-2 shrink-0">
-          {effectiveStatus !== 'cancelled' && effectiveStatus !== 'completed' && (
+          {effectiveStatus === 'live' && (
             <button
               type="button"
               onClick={handleJoinMeet}
@@ -181,6 +246,11 @@ export default function MeetingCard({
               </svg>
               <span>Join Google Meet</span>
             </button>
+          )}
+          {effectiveStatus === 'scheduled' && (
+            <span className="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold border border-slate-200">
+              Waiting for Host to Start
+            </span>
           )}
         </div>
       </div>
@@ -239,32 +309,48 @@ export default function MeetingCard({
         <div className="pt-3 border-t border-slate-100 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200/80 text-xs">
-                <span className="text-amber-800 font-semibold">Check-In PIN:</span>
-                <span className="font-mono font-black tracking-widest text-amber-950 text-sm">
-                  {meeting.checkInPin || '----'}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopyPin}
-                  className="px-1.5 py-0.5 rounded bg-amber-200/70 hover:bg-amber-200 text-amber-950 text-[10px] font-bold cursor-pointer"
-                >
-                  {copiedPin ? 'Copied' : 'Copy'}
-                </button>
-              </div>
+              {effectiveStatus === 'live' && (
+                <>
+                  <div
+                    title="Anti-cheat verification code: share verbally on the Meet call so attendees can verify attendance"
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200/80 text-xs"
+                  >
+                    <span className="text-amber-800 font-semibold">Live Check-In PIN:</span>
+                    <span className="font-mono font-black tracking-widest text-amber-950 text-sm">
+                      {meeting.checkInPin || '----'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopyPin}
+                      className="px-1.5 py-0.5 rounded bg-amber-200/70 hover:bg-amber-200 text-amber-950 text-[10px] font-bold cursor-pointer"
+                    >
+                      {copiedPin ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
 
-              {effectiveStatus !== 'completed' && effectiveStatus !== 'cancelled' && (
-                <button
-                  type="button"
-                  onClick={() => callMeetingPatch({ action: 'TOGGLE_PIN', pinActive: !meeting.pinActive }, 'toggle_pin')}
-                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  {meeting.pinActive ? 'Pause PIN' : 'Enable PIN'}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => callMeetingPatch({ action: 'TOGGLE_PIN', pinActive: !meeting.pinActive }, 'toggle_pin')}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    {meeting.pinActive ? 'Pause PIN' : 'Enable PIN'}
+                  </button>
+                </>
               )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
+              {effectiveStatus === 'scheduled' && (
+                <button
+                  type="button"
+                  onClick={() => callMeetingPatch({ action: 'START_MEETING' }, 'start')}
+                  disabled={busyAction === 'start'}
+                  className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer transition-colors shadow-2xs"
+                >
+                  {busyAction === 'start' ? 'Starting...' : 'Start Meeting (Go Live)'}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setShowChecklist((prev) => !prev)}
@@ -273,7 +359,7 @@ export default function MeetingCard({
                 {showChecklist ? 'Hide Roster' : `Attendance (${meeting.attendees.length})`}
               </button>
 
-              {joinedCount > 0 && effectiveStatus !== 'completed' && (
+              {joinedCount > 0 && effectiveStatus === 'live' && (
                 <button
                   type="button"
                   onClick={() => callMeetingPatch({ action: 'BULK_MARK_JOINED_PRESENT' }, 'bulk')}
@@ -283,13 +369,14 @@ export default function MeetingCard({
                 </button>
               )}
 
-              {effectiveStatus !== 'completed' && effectiveStatus !== 'cancelled' && (
+              {effectiveStatus === 'live' && (
                 <button
                   type="button"
-                  onClick={() => callMeetingPatch({ action: 'FINALIZE_MEETING' }, 'finalize')}
-                  className="px-3 py-1.5 rounded-xl bg-[#0e131f] hover:bg-orange-500 text-white text-xs font-bold cursor-pointer transition-colors"
+                  onClick={handleEndMeeting}
+                  disabled={busyAction === 'end'}
+                  className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer transition-colors"
                 >
-                  Finalize Scores
+                  {busyAction === 'end' ? 'Ending...' : 'End Meeting'}
                 </button>
               )}
 

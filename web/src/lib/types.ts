@@ -112,7 +112,7 @@ export interface TaskComment {
 
 export interface ActivityEvent {
   id: string;
-  type: 'task_created' | 'task_status' | 'subtask_toggled' | 'comment_added' | 'log_submitted' | 'task_blocked' | 'hours_logged' | 'meeting_scheduled' | 'meeting_completed';
+  type: 'task_created' | 'task_status' | 'subtask_toggled' | 'comment_added' | 'log_submitted' | 'task_blocked' | 'hours_logged' | 'meeting_scheduled' | 'meeting_started' | 'meeting_completed';
   memberName: string;
   teamId: TeamId;
   title: string;
@@ -202,8 +202,13 @@ export interface Meeting {
   squadIds: TeamId[];
   isAllTeam: boolean;
   scheduledStart: number;
-  scheduledEnd: number;
+  scheduledEnd?: number;
   durationMinutes: number;
+  actualStart?: number;
+  actualEnd?: number;
+  actualDurationMs?: number;
+  startedBy?: string;
+  endedBy?: string;
   meetUrl: string;
   calendarEventId?: string;
   calendarHtmlLink?: string;

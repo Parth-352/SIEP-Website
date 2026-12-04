@@ -33,30 +33,42 @@ export interface SquadAttendanceSummary {
 }
 
 /**
- * Projects dynamic runtime status for display ('live' when scheduled window is active).
+ * Returns authoritative host-controlled meeting status.
+ * A meeting is only 'live' once started by the host and 'completed' once ended by the host.
  */
-export function resolveEffectiveMeetingStatus(meeting: Meeting, now = Date.now()): MeetingStatus {
-  if (meeting.status === 'cancelled' || meeting.status === 'completed') {
-    return meeting.status;
+export function resolveEffectiveMeetingStatus(meeting: Meeting): MeetingStatus {
+  return meeting.status;
+}
+
+/**
+ * Formats a server-recorded millisecond duration (or minute fallback) cleanly.
+ */
+export function formatMeetingDuration(durationMs?: number, fallbackMinutes?: number): string {
+  const totalSeconds =
+    typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs >= 0
+      ? Math.floor(durationMs / 1000)
+      : typeof fallbackMinutes === 'number' && fallbackMinutes > 0
+      ? Math.floor(fallbackMinutes * 60)
+      : 0;
+
+  if (totalSeconds <= 0) return '0m 00s';
+  const hours = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  if (hours > 0) {
+    return `${hours}h ${String(mins).padStart(2, '0')}m`;
   }
-  if (meeting.status === 'live') {
-    return 'live';
-  }
-  if (now >= meeting.scheduledStart - 10 * 60 * 1000 && now <= meeting.scheduledEnd + 15 * 60 * 1000) {
-    return 'live';
-  }
-  return 'scheduled';
+  return `${mins}m ${String(secs).padStart(2, '0')}s`;
 }
 
 /**
  * Checks whether a meeting counts toward a member's attendance score.
- * Completed meetings always count; live/past-start meetings count only once the member is marked present/absent.
+ * Only completed (host-ended) meetings or explicitly marked present/absent entries count.
  */
-function shouldCountMeetingForMember(meeting: Meeting, attendee: MeetingAttendee, now: number): boolean {
+function shouldCountMeetingForMember(meeting: Meeting, attendee: MeetingAttendee): boolean {
   if (meeting.status === 'cancelled') return false;
   if (meeting.status === 'completed') return attendee.status !== 'excused';
-  if (attendee.status === 'present' || attendee.status === 'absent') return true;
-  return now > meeting.scheduledEnd + 15 * 60 * 1000 && attendee.status !== 'excused';
+  return attendee.status === 'present' || attendee.status === 'absent';
 }
 
 /**
@@ -64,8 +76,7 @@ function shouldCountMeetingForMember(meeting: Meeting, attendee: MeetingAttendee
  */
 export function computeAttendanceLeaderboard(
   meetings: Meeting[],
-  roster: TeamMemberEntry[] = ROSTER_MEMBERS,
-  now = Date.now()
+  roster: TeamMemberEntry[] = ROSTER_MEMBERS
 ): MemberAttendanceScore[] {
   const chronological = [...meetings]
     .filter((m) => m.status !== 'cancelled')
@@ -104,14 +115,14 @@ export function computeAttendanceLeaderboard(
           return;
         }
 
-        if (shouldCountMeetingForMember(meeting, match, now)) {
+        if (shouldCountMeetingForMember(meeting, match)) {
           missedCount += 1;
           currentStreak = 0;
         }
       });
 
       const countableCount = attendedCount + missedCount;
-      const attendanceRate = countableCount > 0 ? Math.round((attendedCount / countableCount) * 100) : 100;
+      const attendanceRate = countableCount > 0 ? Math.round((attendedCount / countableCount) * 100) : 0;
       const points = attendedCount * 10 + (currentStreak >= 3 ? currentStreak * 2 : 0);
 
       return {
@@ -154,7 +165,7 @@ export function computeSquadAttendanceSummaries(
     const members = leaderboard.filter((m) => m.domains.includes(squadId));
     const totalAttended = members.reduce((sum, m) => sum + m.attendedCount, 0);
     const totalCountable = members.reduce((sum, m) => sum + m.countableCount, 0);
-    const averageRate = totalCountable > 0 ? Math.round((totalAttended / totalCountable) * 100) : 100;
+    const averageRate = totalCountable > 0 ? Math.round((totalAttended / totalCountable) * 100) : 0;
 
     return {
       teamId: squadId,

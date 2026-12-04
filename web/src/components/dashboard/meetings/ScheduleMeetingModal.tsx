@@ -34,9 +34,10 @@ export default function ScheduleMeetingModal({
   const defaults = useMemo(() => getDefaultDateTime(), []);
   const [title, setTitle] = useState('');
   const [agenda, setAgenda] = useState('');
+  const [startMode, setStartMode] = useState<'now' | 'later'>('now');
   const [date, setDate] = useState(defaults.date);
   const [time, setTime] = useState(defaults.time);
-  const [durationMinutes, setDurationMinutes] = useState(45);
+  const [meetMode, setMeetMode] = useState<'own' | 'auto'>('own');
   const [isAllTeam, setIsAllTeam] = useState(true);
   const [selectedSquads, setSelectedSquads] = useState<TeamId[]>(
     defaultSquadIds.length > 0 ? defaultSquadIds : ['core']
@@ -44,7 +45,6 @@ export default function ScheduleMeetingModal({
   const [customMemberMode, setCustomMemberMode] = useState(false);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [manualMeetUrl, setManualMeetUrl] = useState('');
-  const [showManualFallback, setShowManualFallback] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -88,9 +88,17 @@ export default function ScheduleMeetingModal({
       return;
     }
 
-    const startMs = new Date(`${date}T${time}:00`).getTime();
-    if (!Number.isFinite(startMs)) {
-      setErrorMsg('Please select a valid date and time.');
+    let startMs = Date.now();
+    if (startMode === 'later') {
+      startMs = new Date(`${date}T${time}:00`).getTime();
+      if (!Number.isFinite(startMs)) {
+        setErrorMsg('Please select a valid date and time.');
+        return;
+      }
+    }
+
+    if (meetMode === 'own' && !manualMeetUrl.trim()) {
+      setErrorMsg('Open meet.google.com/new to start your room as Host, then paste the Meet link below.');
       return;
     }
 
@@ -107,18 +115,18 @@ export default function ScheduleMeetingModal({
         body: JSON.stringify({
           title: title.trim(),
           agenda: agenda.trim(),
+          startNow: startMode === 'now',
           scheduledStart: startMs,
-          durationMinutes,
           isAllTeam: customMemberMode ? false : isAllTeam,
           squadIds: isAllTeam ? ['core'] : selectedSquads.length ? selectedSquads : ['core'],
           memberIds: customMemberMode ? selectedMemberIds : undefined,
-          manualMeetUrl: manualMeetUrl.trim() || undefined,
+          manualMeetUrl: meetMode === 'own' ? manualMeetUrl.trim() : undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
         if (data?.needsManualFallback) {
-          setShowManualFallback(true);
+          setMeetMode('own');
         }
         setErrorMsg(data?.error || 'Could not schedule Google Meet.');
         return;
@@ -128,7 +136,6 @@ export default function ScheduleMeetingModal({
       setTitle('');
       setAgenda('');
       setManualMeetUrl('');
-      setShowManualFallback(false);
       onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Network error scheduling meeting.');
@@ -160,16 +167,6 @@ export default function ScheduleMeetingModal({
           {errorMsg && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium space-y-1.5">
               <p>{errorMsg}</p>
-              {showManualFallback && (
-                <a
-                  href="https://meet.google.com/new"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-bold text-orange-600 underline"
-                >
-                  Open meet.google.com/new to copy a quick Meet link &rarr;
-                </a>
-              )}
             </div>
           )}
 
@@ -196,41 +193,65 @@ export default function ScheduleMeetingModal({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Date</label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
-                required
-              />
+          {/* Start Mode (Server-Tracked Start & End — no manual duration input) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-700">When does it start?</label>
+              <span className="text-[10px] font-semibold text-slate-500">
+                Duration is auto-logged when Host clicks End Meeting
+              </span>
             </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Start Time (IST)</label>
-              <input
-                type="time"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Duration</label>
-              <select
-                value={durationMinutes}
-                onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setStartMode('now')}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  startMode === 'now'
+                    ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
               >
-                <option value={15}>15 mins</option>
-                <option value={30}>30 mins</option>
-                <option value={45}>45 mins</option>
-                <option value={60}>60 mins</option>
-                <option value={90}>90 mins</option>
-              </select>
+                <p className="text-xs font-extrabold">Start Now (Go Live)</p>
+                <p className="text-[10px] opacity-80">Starts server timer immediately</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStartMode('later')}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  startMode === 'later'
+                    ? 'bg-[#0e131f] border-[#0e131f] text-white'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <p className="text-xs font-extrabold">Schedule for Later</p>
+                <p className="text-[10px] opacity-80">Stays Upcoming until Host starts</p>
+              </button>
             </div>
+
+            {startMode === 'later' && (
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Date</label>
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Start Time (IST)</label>
+                  <input
+                    type="time"
+                    value={time}
+                    onChange={(e) => setTime(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
+                    required
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -295,29 +316,65 @@ export default function ScheduleMeetingModal({
             )}
           </div>
 
-          <div className="pt-1">
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-bold text-slate-700">
-                Google Meet Link {showManualFallback ? '(Paste Fallback Link)' : '(Auto-generated via Calendar API)'}
-              </label>
-              {!showManualFallback && (
-                <button
-                  type="button"
-                  onClick={() => setShowManualFallback(true)}
-                  className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
-                >
-                  Paste custom Meet URL instead
-                </button>
-              )}
+          {/* Google Meet Room Option (Both Modes Kept) */}
+          <div className="space-y-2.5 pt-1">
+            <label className="block text-xs font-bold text-slate-700">Google Meet Link Mode</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setMeetMode('own')}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  meetMode === 'own'
+                    ? 'bg-orange-50 border-orange-400 text-slate-900'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <p className="text-xs font-extrabold">Host with My Own Meet</p>
+                <p className="text-[10px] text-slate-500">Your Gmail is Host · Set Open access</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMeetMode('auto')}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  meetMode === 'auto'
+                    ? 'bg-[#0e131f] border-[#0e131f] text-white'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <p className="text-xs font-extrabold">Auto-generate via Calendar API</p>
+                <p className="text-[10px] opacity-80">Club Apps Script account is organizer</p>
+              </button>
             </div>
-            {showManualFallback && (
-              <input
-                type="url"
-                value={manualMeetUrl}
-                onChange={(e) => setManualMeetUrl(e.target.value)}
-                placeholder="https://meet.google.com/xxx-yyyy-zzz"
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/30"
-              />
+
+            {meetMode === 'own' ? (
+              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-600">
+                    1. Create room in your Gmail &rarr; Host Controls &rarr; Open
+                  </span>
+                  <a
+                    href="https://meet.google.com/new"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 shadow-2xs"
+                  >
+                    <span>Open meet.google.com/new</span>
+                    <span>&nearr;</span>
+                  </a>
+                </div>
+                <input
+                  type="url"
+                  value={manualMeetUrl}
+                  onChange={(e) => setManualMeetUrl(e.target.value)}
+                  placeholder="2. Paste your https://meet.google.com/xxx-yyyy-zzz link"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/30"
+                  required
+                />
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                Auto-creates a Calendar invite + Meet link via Apps Script. Note: the Apps Script owner Gmail is the Meet Host.
+              </p>
             )}
           </div>
 
@@ -334,7 +391,11 @@ export default function ScheduleMeetingModal({
               disabled={submitting}
               className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer transition-colors"
             >
-              {submitting ? 'Creating Meet...' : 'Schedule Google Meet'}
+              {submitting
+                ? 'Saving...'
+                : startMode === 'now'
+                ? 'Go Live & Start Meeting'
+                : 'Schedule Meeting'}
             </button>
           </div>
         </form>

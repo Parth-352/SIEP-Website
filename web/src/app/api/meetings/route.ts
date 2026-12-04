@@ -7,6 +7,7 @@ import { isFirebaseConfigured } from '@/lib/firebase';
 import {
   computeAttendanceLeaderboard,
   computeSquadAttendanceSummaries,
+  formatMeetingDuration,
   normalizeGoogleMeetUrl,
   resolveEffectiveMeetingStatus,
   sanitizeMeetingForViewer,
@@ -108,14 +109,13 @@ export async function GET(request: NextRequest) {
       getLiveRoster(),
     ]);
 
-    const now = Date.now();
     const projectedMeetings = meetings.map((m) => {
-      const effectiveStatus = resolveEffectiveMeetingStatus(m, now);
+      const effectiveStatus = resolveEffectiveMeetingStatus(m);
       const projected = effectiveStatus !== m.status ? { ...m, status: effectiveStatus } : m;
       return sanitizeMeetingForViewer(projected, authority.canManageMeeting(m));
     });
 
-    const leaderboard = computeAttendanceLeaderboard(meetings, roster, now);
+    const leaderboard = computeAttendanceLeaderboard(meetings, roster);
     const squadSummaries = computeSquadAttendanceSummaries(leaderboard);
 
     return NextResponse.json(
@@ -167,8 +167,9 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const title = String(body.title || '').trim();
     const agenda = String(body.agenda || '').trim();
-    const scheduledStart = Number(body.scheduledStart);
-    const durationMinutes = Math.min(240, Math.max(10, Number(body.durationMinutes || 45)));
+    const startNow = Boolean(body.startNow);
+    const now = Date.now();
+    const scheduledStart = startNow ? now : Number(body.scheduledStart);
     const isAllTeam = Boolean(body.isAllTeam);
     const squadIds: TeamId[] = Array.isArray(body.squadIds) && body.squadIds.length > 0
       ? body.squadIds
@@ -190,7 +191,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const scheduledEnd = scheduledStart + durationMinutes * 60 * 1000;
+    // Calendar API requires an end field; actual meeting duration is server-computed only when host ends it.
+    const calendarPlaceholderEnd = scheduledStart + 60 * 60 * 1000;
     const attendees = await resolveInvitedAttendees({ isAllTeam, squadIds, memberIds });
 
     if (attendees.length === 0) {
@@ -210,7 +212,7 @@ export async function POST(request: NextRequest) {
         title,
         agenda,
         scheduledStart,
-        scheduledEnd,
+        scheduledEnd: calendarPlaceholderEnd,
         attendeeEmails: attendees.map((a) => a.email),
       });
 
@@ -232,7 +234,7 @@ export async function POST(request: NextRequest) {
       meetSource = 'apps_script_calendar';
     }
 
-    const now = Date.now();
+    const hostName = session.name || session.email || 'Leadership';
     const newMeeting: Meeting = {
       id: `meet-${now}-${Math.random().toString(36).substring(2, 6)}`,
       title,
@@ -240,17 +242,17 @@ export async function POST(request: NextRequest) {
       squadIds,
       isAllTeam,
       scheduledStart,
-      scheduledEnd,
-      durationMinutes,
+      durationMinutes: 0,
+      ...(startNow ? { actualStart: now, startedBy: hostName } : {}),
       meetUrl,
       calendarEventId,
       calendarHtmlLink,
       meetSource,
       checkInPin: generateCheckInPin(),
       pinActive: true,
-      status: scheduledStart <= now + 10 * 60 * 1000 ? 'live' : 'scheduled',
+      status: startNow ? 'live' : 'scheduled',
       attendees,
-      createdBy: session.name || session.email || 'Leadership',
+      createdBy: hostName,
       createdByEmail: (session.email || '').trim().toLowerCase(),
       createdAt: now,
       updatedAt: now,
@@ -271,11 +273,13 @@ export async function POST(request: NextRequest) {
 
     void dispatchMeetingScheduledNotifications(newMeeting, newMeeting.createdByEmail);
     void persistActivityEvent({
-      type: 'meeting_scheduled',
+      type: startNow ? 'meeting_started' : 'meeting_scheduled',
       memberName: newMeeting.createdBy,
       teamId: squadIds[0] || 'core',
       title: newMeeting.title,
-      detail: `Scheduled Google Meet for ${attendees.length} member(s)`,
+      detail: startNow
+        ? `Host went live immediately (${attendees.length} invited)`
+        : `Scheduled for ${attendees.length} member(s)`,
     });
 
     return NextResponse.json(
@@ -334,6 +338,18 @@ export async function PATCH(request: NextRequest) {
       if (existing.status === 'cancelled') {
         return NextResponse.json({ success: false, error: 'This meeting was cancelled.' }, { status: 400 });
       }
+      if (existing.status === 'scheduled') {
+        return NextResponse.json(
+          { success: false, error: 'Meeting has not been started by the host yet.' },
+          { status: 400 }
+        );
+      }
+      if (existing.status === 'completed') {
+        return NextResponse.json(
+          { success: false, error: 'This meeting has already ended.' },
+          { status: 400 }
+        );
+      }
       const idx = updatedAttendees.findIndex((a) => a.email.trim().toLowerCase() === cleanEmail);
       if (idx >= 0) {
         const current = updatedAttendees[idx];
@@ -357,14 +373,14 @@ export async function PATCH(request: NextRequest) {
       if (existing.status === 'cancelled') {
         return NextResponse.json({ success: false, error: 'Cannot check in to a cancelled meeting.' }, { status: 400 });
       }
-      if (!existing.pinActive) {
-        return NextResponse.json({ success: false, error: 'Check-in PIN has been closed by the host.' }, { status: 400 });
-      }
-      if (now < existing.scheduledStart - 15 * 60 * 1000) {
+      if (existing.status !== 'live') {
         return NextResponse.json(
-          { success: false, error: 'Check-in opens 15 minutes before the scheduled start time.' },
+          { success: false, error: 'Check-in PIN is only accepted while the meeting is live.' },
           { status: 400 }
         );
+      }
+      if (!existing.pinActive) {
+        return NextResponse.json({ success: false, error: 'Check-in PIN has been paused by the host.' }, { status: 400 });
       }
       const submittedPin = String(body.pin || '').trim();
       if (!submittedPin || submittedPin !== existing.checkInPin) {
@@ -407,7 +423,31 @@ export async function PATCH(request: NextRequest) {
 
       const actorName = session.name || session.email || 'Host';
 
-      if (action === 'SET_ATTENDANCE') {
+      if (action === 'START_MEETING') {
+        if (existing.status !== 'scheduled') {
+          return NextResponse.json(
+            { success: false, error: `Cannot start a meeting that is already ${existing.status}.` },
+            { status: 400 }
+          );
+        }
+        updatedFields = {
+          status: 'live',
+          actualStart: now,
+          startedBy: actorName,
+          pinActive: true,
+        };
+        void persistActivityEvent({
+          type: 'meeting_started',
+          memberName: actorName,
+          teamId: existing.squadIds[0] || 'core',
+          title: existing.title,
+          detail: `Live session started by ${actorName}`,
+        });
+        void dispatchMeetingScheduledNotifications(
+          { ...existing, status: 'live', actualStart: now },
+          cleanEmail
+        );
+      } else if (action === 'SET_ATTENDANCE') {
         const targetEmail = String(body.memberEmail || '').trim().toLowerCase();
         const targetId = String(body.memberId || '').trim();
         const nextStatus = body.status as AttendanceStatus;
@@ -437,15 +477,35 @@ export async function PATCH(request: NextRequest) {
           pinActive: body.pinActive !== undefined ? Boolean(body.pinActive) : !existing.pinActive,
           checkInPin: body.regenerate ? generateCheckInPin() : existing.checkInPin,
         };
-      } else if (action === 'FINALIZE_MEETING') {
+      } else if (action === 'END_MEETING' || action === 'FINALIZE_MEETING') {
+        if (existing.status !== 'live') {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                existing.status === 'scheduled'
+                  ? 'Start the meeting before ending it, or Cancel it instead.'
+                  : `Meeting is already ${existing.status}.`,
+            },
+            { status: 400 }
+          );
+        }
+        const realStart = existing.actualStart || existing.scheduledStart || existing.createdAt;
+        const realDurationMs = Math.max(0, now - realStart);
+        const computedMinutes = Math.round(realDurationMs / 60000);
         updatedAttendees = updatedAttendees.map((a) =>
           a.status === 'invited' || a.status === 'joined'
-            ? { ...a, status: 'absent', verifiedBy: `Finalized by ${actorName}` }
+            ? { ...a, status: 'absent', verifiedBy: `Ended by ${actorName}` }
             : a
         );
         updatedFields = {
           status: 'completed',
           pinActive: false,
+          actualStart: realStart,
+          actualEnd: now,
+          actualDurationMs: realDurationMs,
+          durationMinutes: computedMinutes,
+          endedBy: actorName,
           attendees: updatedAttendees,
         };
         void persistActivityEvent({
@@ -453,10 +513,16 @@ export async function PATCH(request: NextRequest) {
           memberName: actorName,
           teamId: existing.squadIds[0] || 'core',
           title: existing.title,
-          detail: `${updatedAttendees.filter((a) => a.status === 'present').length}/${updatedAttendees.length} present`,
+          detail: `${formatMeetingDuration(realDurationMs)} · ${updatedAttendees.filter((a) => a.status === 'present').length}/${updatedAttendees.length} present`,
         });
       } else if (action === 'CANCEL_MEETING') {
-        updatedFields = { status: 'cancelled', pinActive: false };
+        if (existing.status !== 'scheduled') {
+          return NextResponse.json(
+            { success: false, error: 'Only upcoming (unstarted) meetings can be cancelled. Use End Meeting for live calls.' },
+            { status: 400 }
+          );
+        }
+        updatedFields = { status: 'cancelled', pinActive: false, endedBy: actorName };
         const gasUrl = process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL?.trim();
         if (gasUrl && existing.calendarEventId) {
           void fetch(gasUrl, {
@@ -493,7 +559,7 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    const effective = resolveEffectiveMeetingStatus(updatedMeeting, now);
+    const effective = resolveEffectiveMeetingStatus(updatedMeeting);
     const sanitized = sanitizeMeetingForViewer(
       effective !== updatedMeeting.status ? { ...updatedMeeting, status: effective } : updatedMeeting,
       authority.canManageMeeting(updatedMeeting)
