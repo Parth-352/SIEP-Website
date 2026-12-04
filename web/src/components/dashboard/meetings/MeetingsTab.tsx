@@ -432,6 +432,8 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
                   meeting={meeting}
                   user={user}
                   canManage={canManageMeeting(meeting)}
+                  isLead={canSchedule && !isCoreCommand}
+                  myLeadDomains={myLeadDomains}
                   onMeetingUpdated={handleMeetingUpdated}
                   onMeetingDeleted={handleMeetingDeleted}
                 />
@@ -458,6 +460,8 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
               meeting={meeting}
               user={user}
               canManage={canManageMeeting(meeting)}
+              isLead={canSchedule && !isCoreCommand}
+              myLeadDomains={myLeadDomains}
               onMeetingUpdated={handleMeetingUpdated}
               onMeetingDeleted={handleMeetingDeleted}
             />

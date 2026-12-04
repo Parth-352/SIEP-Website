@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { AttendanceStatus, Meeting, UserProfile } from '@/lib/types';
+import { AttendanceStatus, Meeting, TeamId, UserProfile } from '@/lib/types';
 import { formatMeetingDuration, resolveEffectiveMeetingStatus } from '@/lib/meetingStats';
 import { TEAMS } from '@/lib/teams';
 
@@ -9,12 +9,14 @@ interface MeetingCardProps {
   meeting: Meeting;
   user: UserProfile;
   canManage: boolean;
+  isLead?: boolean;
+  myLeadDomains?: TeamId[];
   onMeetingUpdated: (updated: Meeting) => void;
   onMeetingDeleted: (id: string) => void;
 }
 
 const STATUS_BADGE: Record<AttendanceStatus, { label: string; className: string }> = {
-  present: { label: 'Present', className: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+  present: { label: 'Attended', className: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
   joined: { label: 'Joined Link', className: 'bg-sky-100 text-sky-700 border-sky-200' },
   invited: { label: 'Invited', className: 'bg-slate-100 text-slate-600 border-slate-200' },
   absent: { label: 'Absent', className: 'bg-rose-100 text-rose-700 border-rose-200' },
@@ -25,6 +27,8 @@ export default function MeetingCard({
   meeting,
   user,
   canManage,
+  isLead = false,
+  myLeadDomains = [],
   onMeetingUpdated,
   onMeetingDeleted,
 }: MeetingCardProps) {
@@ -150,6 +154,10 @@ export default function MeetingCard({
     myAttendee?.status !== 'present' &&
     myAttendee?.status !== 'excused';
 
+  const canViewChecklist = canManage || Boolean(isLead && meeting.isAllTeam);
+  const canEditAttendeeRow = (attTeamId: TeamId) =>
+    canManage || Boolean(isLead && meeting.isAllTeam && myLeadDomains.includes(attTeamId));
+
   const handleEndMeeting = async () => {
     if (!confirm(`End "${meeting.title}" now? The server will lock the exact end time, duration, and attendance.`)) {
       return;
@@ -255,42 +263,59 @@ export default function MeetingCard({
         </div>
       </div>
 
-      {/* Member Status & Check-In PIN Bar */}
-      {(myAttendee || canEnterPin) && effectiveStatus !== 'cancelled' && (
-        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-500 font-medium">Your status:</span>
-            {myAttendee ? (
-              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${STATUS_BADGE[myAttendee.status].className}`}>
-                {STATUS_BADGE[myAttendee.status].label}
-              </span>
-            ) : (
-              <span className="text-slate-600 font-semibold">Viewer</span>
-            )}
-          </div>
+      {/* Member Status & Attendance Code Input Bar */}
+      {(myAttendee || canEnterPin || effectiveStatus === 'live' || effectiveStatus === 'scheduled') &&
+        effectiveStatus !== 'cancelled' && (
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-slate-500 font-medium">Your status:</span>
+              {myAttendee ? (
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${STATUS_BADGE[myAttendee.status].className}`}>
+                  {STATUS_BADGE[myAttendee.status].label}
+                </span>
+              ) : (
+                <span className="text-slate-600 font-semibold">Participant</span>
+              )}
+              {myAttendee?.status === 'present' && myAttendee.verifiedBy && (
+                <span className="text-[11px] text-emerald-700 font-semibold">
+                  ({myAttendee.verifiedBy}
+                  {myAttendee.checkedInAt ? ` · ${formatClockIst(myAttendee.checkedInAt)} IST` : ''})
+                </span>
+              )}
+            </div>
 
-          {canEnterPin && (
-            <form onSubmit={handlePinCheckIn} className="flex items-center gap-2">
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={4}
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
-                placeholder="4-digit PIN"
-                className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-orange-500/30"
-              />
-              <button
-                type="submit"
-                disabled={busyAction === 'pin' || pinInput.length < 4}
-                className="px-3 py-1.5 rounded-lg bg-[#0e131f] hover:bg-orange-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer transition-colors"
-              >
-                {busyAction === 'pin' ? 'Checking...' : 'Check In'}
-              </button>
-            </form>
-          )}
-        </div>
-      )}
+            {canEnterPin ? (
+              <form onSubmit={handlePinCheckIn} className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold text-slate-600">Attendance Code:</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+                  placeholder="4-digit code"
+                  aria-label="4-digit attendance verification code"
+                  className="w-28 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono font-bold tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-orange-500/30"
+                />
+                <button
+                  type="submit"
+                  disabled={busyAction === 'pin' || pinInput.length < 4}
+                  className="px-3 py-1.5 rounded-lg bg-[#0e131f] hover:bg-orange-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer transition-colors"
+                >
+                  {busyAction === 'pin' ? 'Verifying...' : 'Mark Attended'}
+                </button>
+              </form>
+            ) : effectiveStatus === 'scheduled' ? (
+              <span className="text-[11px] font-medium text-slate-500">
+                Attendance Code input unlocks once Host starts the call
+              </span>
+            ) : effectiveStatus === 'live' && !meeting.pinActive && myAttendee?.status !== 'present' ? (
+              <span className="text-[11px] font-semibold text-amber-700">
+                Attendance Code paused by Host
+              </span>
+            ) : null}
+          </div>
+        )}
 
       {feedback && (
         <div
@@ -304,18 +329,18 @@ export default function MeetingCard({
         </div>
       )}
 
-      {/* Host Controls (Core, Captain, Vice Captain, Domain Leads) */}
-      {canManage && (
+      {/* Host & Lead Controls (Core, Captain, Vice Captain, Domain Leads) */}
+      {canViewChecklist && (
         <div className="pt-3 border-t border-slate-100 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              {effectiveStatus === 'live' && (
+              {canManage && effectiveStatus === 'live' && (
                 <>
                   <div
-                    title="Anti-cheat verification code: share verbally on the Meet call so attendees can verify attendance"
+                    title="Share this 4-digit code live during the call so members can verify their attendance"
                     className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200/80 text-xs"
                   >
-                    <span className="text-amber-800 font-semibold">Live Check-In PIN:</span>
+                    <span className="text-amber-800 font-semibold">Attendance Code:</span>
                     <span className="font-mono font-black tracking-widest text-amber-950 text-sm">
                       {meeting.checkInPin || '----'}
                     </span>
@@ -330,17 +355,25 @@ export default function MeetingCard({
 
                   <button
                     type="button"
+                    onClick={() => callMeetingPatch({ action: 'TOGGLE_PIN', pinActive: true, regenerate: true }, 'regen_pin')}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    New Code
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => callMeetingPatch({ action: 'TOGGLE_PIN', pinActive: !meeting.pinActive }, 'toggle_pin')}
                     className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
-                    {meeting.pinActive ? 'Pause PIN' : 'Enable PIN'}
+                    {meeting.pinActive ? 'Pause Code' : 'Enable Code'}
                   </button>
                 </>
               )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              {effectiveStatus === 'scheduled' && (
+              {canManage && effectiveStatus === 'scheduled' && (
                 <button
                   type="button"
                   onClick={() => callMeetingPatch({ action: 'START_MEETING' }, 'start')}
@@ -359,17 +392,17 @@ export default function MeetingCard({
                 {showChecklist ? 'Hide Roster' : `Attendance (${meeting.attendees.length})`}
               </button>
 
-              {joinedCount > 0 && effectiveStatus === 'live' && (
+              {canManage && joinedCount > 0 && effectiveStatus === 'live' && (
                 <button
                   type="button"
                   onClick={() => callMeetingPatch({ action: 'BULK_MARK_JOINED_PRESENT' }, 'bulk')}
                   className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold cursor-pointer"
                 >
-                  Mark {joinedCount} Joined Present
+                  Mark {joinedCount} Joined Attended
                 </button>
               )}
 
-              {effectiveStatus === 'live' && (
+              {canManage && effectiveStatus === 'live' && (
                 <button
                   type="button"
                   onClick={handleEndMeeting}
@@ -380,7 +413,7 @@ export default function MeetingCard({
                 </button>
               )}
 
-              {effectiveStatus === 'scheduled' && (
+              {canManage && effectiveStatus === 'scheduled' && (
                 <button
                   type="button"
                   onClick={() => callMeetingPatch({ action: 'CANCEL_MEETING' }, 'cancel')}
@@ -390,52 +423,64 @@ export default function MeetingCard({
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={handleDelete}
-                disabled={busyAction === 'delete'}
-                className="px-2.5 py-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-xs font-bold cursor-pointer"
-                title="Delete meeting"
-              >
-                Delete
-              </button>
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={busyAction === 'delete'}
+                  className="px-2.5 py-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-xs font-bold cursor-pointer"
+                  title="Delete meeting"
+                >
+                  Delete
+                </button>
+              )}
             </div>
           </div>
 
           {showChecklist && (
             <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-72 overflow-y-auto">
-              {meeting.attendees.map((att) => (
-                <div key={att.email} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
-                    <p className="font-bold text-slate-800 truncate">{att.name}</p>
-                    <p className="text-[11px] text-slate-500 truncate">
-                      {TEAMS[att.teamId]?.shortName || att.teamId}
-                      {att.verifiedBy ? ` · ${att.verifiedBy}` : ''}
-                    </p>
+              {meeting.attendees.map((att) => {
+                const editable = canEditAttendeeRow(att.teamId);
+                return (
+                  <div key={att.email} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-800 truncate">{att.name}</p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {TEAMS[att.teamId]?.shortName || att.teamId}
+                        {att.verifiedBy ? ` · ${att.verifiedBy}` : ''}
+                        {att.checkedInAt ? ` · ${formatClockIst(att.checkedInAt)} IST` : ''}
+                      </p>
+                    </div>
+                    {editable ? (
+                      <div className="flex items-center gap-1 shrink-0">
+                        {(['present', 'absent', 'excused'] as AttendanceStatus[]).map((st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() =>
+                              callMeetingPatch(
+                                { action: 'SET_ATTENDANCE', memberEmail: att.email, memberId: att.memberId, status: st },
+                                `att_${att.email}`
+                              )
+                            }
+                            className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                              att.status === st
+                                ? STATUS_BADGE[st].className
+                                : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                            }`}
+                          >
+                            {STATUS_BADGE[st].label}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${STATUS_BADGE[att.status].className}`}>
+                        {STATUS_BADGE[att.status].label}
+                      </span>
+                    )}
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {(['present', 'absent', 'excused'] as AttendanceStatus[]).map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() =>
-                          callMeetingPatch(
-                            { action: 'SET_ATTENDANCE', memberEmail: att.email, memberId: att.memberId, status: st },
-                            `att_${att.email}`
-                          )
-                        }
-                        className={`px-2 py-1 rounded-lg text-[11px] font-bold border capitalize cursor-pointer transition-colors ${
-                          att.status === st
-                            ? STATUS_BADGE[st].className
-                            : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-                        }`}
-                      >
-                        {st}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

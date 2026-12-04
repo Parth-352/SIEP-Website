@@ -176,6 +176,15 @@ export async function POST(request: NextRequest) {
       : [authority.leadDomains[0] || session.teamId || 'core'];
     const memberIds: string[] | undefined = Array.isArray(body.memberIds) ? body.memberIds : undefined;
     const manualMeetUrl = body.manualMeetUrl ? normalizeGoogleMeetUrl(String(body.manualMeetUrl)) : null;
+    const customPinRaw = String(body.customCheckInPin || '').trim();
+    const checkInPin = /^\d{4}$/.test(customPinRaw) ? customPinRaw : generateCheckInPin();
+
+    if (customPinRaw && !/^\d{4}$/.test(customPinRaw)) {
+      return NextResponse.json(
+        { success: false, error: 'Custom Attendance Code must be exactly 4 digits.' },
+        { status: 400 }
+      );
+    }
 
     if (!title || !Number.isFinite(scheduledStart)) {
       return NextResponse.json(
@@ -248,7 +257,7 @@ export async function POST(request: NextRequest) {
       calendarEventId,
       calendarHtmlLink,
       meetSource,
-      checkInPin: generateCheckInPin(),
+      checkInPin,
       pinActive: true,
       status: startNow ? 'live' : 'scheduled',
       attendees,
@@ -397,7 +406,7 @@ export async function PATCH(request: NextRequest) {
           joinedViaPortalAt: updatedAttendees[idx].joinedViaPortalAt || now,
           checkedInAt: now,
           status: 'present',
-          verifiedBy: 'Live PIN',
+          verifiedBy: 'Live Attendance Code',
         };
       } else {
         updatedAttendees.push({
@@ -408,9 +417,40 @@ export async function PATCH(request: NextRequest) {
           status: 'present',
           joinedViaPortalAt: now,
           checkedInAt: now,
-          verifiedBy: 'Live PIN',
+          verifiedBy: 'Live Attendance Code',
         });
       }
+      updatedFields = { attendees: updatedAttendees };
+    } else if (action === 'SET_ATTENDANCE') {
+      const targetEmail = String(body.memberEmail || '').trim().toLowerCase();
+      const targetId = String(body.memberId || '').trim();
+      const nextStatus = body.status as AttendanceStatus;
+      if (!['invited', 'joined', 'present', 'absent', 'excused'].includes(nextStatus)) {
+        return NextResponse.json({ success: false, error: 'Invalid attendance status.' }, { status: 400 });
+      }
+      const targetAttendee = updatedAttendees.find(
+        (a) => (targetId && a.memberId === targetId) || (targetEmail && a.email.toLowerCase() === targetEmail)
+      );
+      if (!targetAttendee) {
+        return NextResponse.json({ success: false, error: 'Attendee not found in this meeting.' }, { status: 404 });
+      }
+      if (!authority.canEditAttendee(existing, targetAttendee.teamId)) {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: Only Core Leadership or this member’s Domain Lead can update their attendance.' },
+          { status: 403 }
+        );
+      }
+      const actorName = session.name || session.email || 'Host';
+      updatedAttendees = updatedAttendees.map((a) => {
+        const match = (targetId && a.memberId === targetId) || (targetEmail && a.email.toLowerCase() === targetEmail);
+        if (!match) return a;
+        return {
+          ...a,
+          status: nextStatus,
+          checkedInAt: nextStatus === 'present' ? (a.checkedInAt || now) : undefined,
+          verifiedBy: `Updated by ${actorName}`,
+        };
+      });
       updatedFields = { attendees: updatedAttendees };
     } else {
       // Host / Leadership only actions
@@ -447,24 +487,6 @@ export async function PATCH(request: NextRequest) {
           { ...existing, status: 'live', actualStart: now },
           cleanEmail
         );
-      } else if (action === 'SET_ATTENDANCE') {
-        const targetEmail = String(body.memberEmail || '').trim().toLowerCase();
-        const targetId = String(body.memberId || '').trim();
-        const nextStatus = body.status as AttendanceStatus;
-        if (!['invited', 'joined', 'present', 'absent', 'excused'].includes(nextStatus)) {
-          return NextResponse.json({ success: false, error: 'Invalid attendance status.' }, { status: 400 });
-        }
-        updatedAttendees = updatedAttendees.map((a) => {
-          const match = (targetId && a.memberId === targetId) || (targetEmail && a.email.toLowerCase() === targetEmail);
-          if (!match) return a;
-          return {
-            ...a,
-            status: nextStatus,
-            checkedInAt: nextStatus === 'present' ? (a.checkedInAt || now) : a.checkedInAt,
-            verifiedBy: actorName,
-          };
-        });
-        updatedFields = { attendees: updatedAttendees };
       } else if (action === 'BULK_MARK_JOINED_PRESENT') {
         updatedAttendees = updatedAttendees.map((a) =>
           a.status === 'joined'

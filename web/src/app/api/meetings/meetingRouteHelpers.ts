@@ -24,6 +24,7 @@ export interface MeetingAuthority {
   leadDomains: TeamId[];
   memberDomains: TeamId[];
   canManageMeeting: (meeting: Meeting) => boolean;
+  canEditAttendee: (meeting: Meeting, attendeeTeamId: TeamId) => boolean;
 }
 
 export async function getLiveRoster(): Promise<TeamMemberEntry[]> {
@@ -83,6 +84,12 @@ export async function resolveMeetingAuthority(session: SessionData): Promise<Mee
     return meeting.squadIds.some((sq) => leadDomains.includes(sq) || memberDomains.includes(sq));
   };
 
+  const canEditAttendee = (meeting: Meeting, attendeeTeamId: TeamId): boolean => {
+    if (canManageMeeting(meeting)) return true;
+    if (!isLead) return false;
+    return Boolean(meeting.isAllTeam && (leadDomains.includes(attendeeTeamId) || memberDomains.includes(attendeeTeamId)));
+  };
+
   return {
     isCoreOrCommand,
     isLead,
@@ -90,6 +97,7 @@ export async function resolveMeetingAuthority(session: SessionData): Promise<Mee
     leadDomains,
     memberDomains,
     canManageMeeting,
+    canEditAttendee,
   };
 }
 

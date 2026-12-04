@@ -45,6 +45,7 @@ export default function ScheduleMeetingModal({
   const [customMemberMode, setCustomMemberMode] = useState(false);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [manualMeetUrl, setManualMeetUrl] = useState('');
+  const [customCheckInPin, setCustomCheckInPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -102,6 +103,11 @@ export default function ScheduleMeetingModal({
       return;
     }
 
+    if (customCheckInPin.trim() && !/^\d{4}$/.test(customCheckInPin.trim())) {
+      setErrorMsg('Custom Attendance Code must be exactly 4 digits (or leave blank to auto-generate).');
+      return;
+    }
+
     if (invitedPreviewCount === 0) {
       setErrorMsg('Select at least one squad or member to invite.');
       return;
@@ -121,6 +127,7 @@ export default function ScheduleMeetingModal({
           squadIds: isAllTeam ? ['core'] : selectedSquads.length ? selectedSquads : ['core'],
           memberIds: customMemberMode ? selectedMemberIds : undefined,
           manualMeetUrl: meetMode === 'own' ? manualMeetUrl.trim() : undefined,
+          customCheckInPin: customCheckInPin.trim() || undefined,
         }),
       });
       const data = await res.json();
@@ -136,6 +143,7 @@ export default function ScheduleMeetingModal({
       setTitle('');
       setAgenda('');
       setManualMeetUrl('');
+      setCustomCheckInPin('');
       onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Network error scheduling meeting.');
@@ -376,6 +384,22 @@ export default function ScheduleMeetingModal({
                 Auto-creates a Calendar invite + Meet link via Apps Script. Note: the Apps Script owner Gmail is the Meet Host.
               </p>
             )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div>
+                <label className="block text-xs font-bold text-slate-700">4-Digit Attendance Code (Optional)</label>
+                <p className="text-[10px] text-slate-500">Leave blank to auto-generate a live verification PIN</p>
+              </div>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                value={customCheckInPin}
+                onChange={(e) => setCustomCheckInPin(e.target.value.replace(/\D/g, ''))}
+                placeholder="Auto"
+                className="w-24 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-mono font-bold tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-orange-500/30"
+              />
+            </div>
           </div>
 
           <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
