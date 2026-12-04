@@ -30,7 +30,7 @@ const STAGE_LABEL: Record<TaskStatus, string> = {
 
 export interface DeckNotification {
   id: string;
-  type: 'reminder' | 'review_needed' | 'assignment' | 'stage_change' | 'material' | 'milestone';
+  type: 'reminder' | 'review_needed' | 'assignment' | 'stage_change' | 'material' | 'milestone' | 'meeting';
   title: string;
   message: string;
   teamId?: TeamId;
@@ -107,7 +107,9 @@ export function generateDeckNotifications(
     if (sn.taskId && taskStatusMap.get(sn.taskId) === 'done') return;
     if (sn.taskStatus === 'done') return;
     const mappedType: DeckNotification['type'] =
-      sn.kind === 'review_needed'
+      sn.kind === 'meeting'
+        ? 'meeting'
+        : sn.kind === 'review_needed'
         ? 'review_needed'
         : sn.kind === 'stage_change'
         ? 'stage_change'

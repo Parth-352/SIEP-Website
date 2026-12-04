@@ -4,8 +4,33 @@ import { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { DashboardTab } from '@/types/dashboard';
 
+const VALID_DASHBOARD_TABS: readonly DashboardTab[] = [
+  'dashboard',
+  'team_tasks',
+  'my_tasks',
+  'profile',
+  'teams',
+  'videos',
+  'metrics',
+  'materials',
+  'meetings',
+  'roles',
+  'accounts',
+];
+
+function isValidDashboardTab(tab: string | null | undefined): tab is DashboardTab {
+  return Boolean(tab && VALID_DASHBOARD_TABS.includes(tab as DashboardTab));
+}
+
+function normalizeDashboardTab(raw: unknown): DashboardTab | null {
+  if (typeof raw !== 'string') return null;
+  if (raw === 'kanban' || raw === 'tasks') return 'team_tasks';
+  if (raw === 'reports') return 'metrics';
+  return isValidDashboardTab(raw) ? raw : null;
+}
+
 interface UseDashboardNavigationOptions {
-  user: any;
+  user: { teamId?: string } | null;
   onOpenActivityDrawer: () => void;
   onOpenBackupModal: () => void;
   onOpenCreateModal: () => void;
@@ -20,64 +45,30 @@ export function useDashboardNavigation({
   onSelectTaskById,
 }: UseDashboardNavigationOptions) {
   const searchParams = useSearchParams();
-  const [activeTab, setActiveTab] = useState<DashboardTab>('dashboard');
+  const tabParam = searchParams.get('tab');
+  const [prevTabParam, setPrevTabParam] = useState(tabParam);
+  const [activeTab, setActiveTab] = useState<DashboardTab>(
+    () => normalizeDashboardTab(tabParam) ?? 'dashboard'
+  );
 
-  // Handle URL query tab parameter
-  useEffect(() => {
-    const tabParam = searchParams.get('tab');
-    if (tabParam) {
-      if (tabParam === 'kanban' || tabParam === 'tasks') {
-        setActiveTab('team_tasks');
-      } else if (tabParam === 'reports') {
-        setActiveTab('metrics');
-      } else if (
-        [
-          'dashboard',
-          'team_tasks',
-          'my_tasks',
-          'profile',
-          'teams',
-          'videos',
-          'metrics',
-          'materials',
-          'roles',
-          'accounts',
-        ].includes(tabParam)
-      ) {
-        setActiveTab(tabParam as DashboardTab);
-      }
+  // Sync URL query tab parameter changes during render
+  if (tabParam !== prevTabParam) {
+    setPrevTabParam(tabParam);
+    const nextTab = normalizeDashboardTab(tabParam);
+    if (nextTab) {
+      setActiveTab(nextTab);
     }
-  }, [searchParams]);
+  }
 
   // Handle immediate tab change dispatched from Burger Menu or Global Nav
   useEffect(() => {
     const handleCustomTab = (e: Event) => {
-      const rawDetail = (e as CustomEvent).detail;
-      const detail =
-        rawDetail === 'tasks' || rawDetail === 'kanban'
-          ? 'team_tasks'
-          : rawDetail === 'reports'
-          ? 'metrics'
-          : rawDetail;
-      if (
-        detail &&
-        [
-          'dashboard',
-          'team_tasks',
-          'my_tasks',
-          'profile',
-          'teams',
-          'videos',
-          'metrics',
-          'materials',
-          'roles',
-          'accounts',
-        ].includes(detail)
-      ) {
-        setActiveTab(detail as DashboardTab);
+      const nextTab = normalizeDashboardTab((e as CustomEvent).detail);
+      if (nextTab) {
+        setActiveTab(nextTab);
         if (typeof window !== 'undefined') {
           const url = new URL(window.location.href);
-          url.searchParams.set('tab', detail);
+          url.searchParams.set('tab', nextTab);
           window.history.pushState(null, '', url.toString());
         }
       }
@@ -90,9 +81,9 @@ export function useDashboardNavigation({
   useEffect(() => {
     const handlePopState = () => {
       const params = new URLSearchParams(window.location.search);
-      const tab = params.get('tab') as DashboardTab;
-      if (tab && ['dashboard', 'team_tasks', 'my_tasks', 'profile', 'teams', 'videos', 'metrics', 'materials', 'roles', 'accounts'].includes(tab)) {
-        setActiveTab(tab);
+      const nextTab = normalizeDashboardTab(params.get('tab'));
+      if (nextTab) {
+        setActiveTab(nextTab);
       }
     };
     window.addEventListener('popstate', handlePopState);
@@ -124,15 +115,14 @@ export function useDashboardNavigation({
     return () => window.removeEventListener('siep_open_task', handleOpenTask);
   }, [onSelectTaskById]);
 
-  // Security guard: If non-core squad is on accounts tab, reset to team_tasks
-  useEffect(() => {
-    if (activeTab === 'accounts' && user && user.teamId !== 'core') {
-      setActiveTab('team_tasks');
-    }
-  }, [activeTab, user]);
+  // Security guard: If non-core squad selects accounts tab, project to team_tasks
+  const effectiveActiveTab: DashboardTab =
+    activeTab === 'accounts' && user && user.teamId !== 'core'
+      ? 'team_tasks'
+      : activeTab;
 
   return {
-    activeTab,
+    activeTab: effectiveActiveTab,
     setActiveTab,
   };
 }

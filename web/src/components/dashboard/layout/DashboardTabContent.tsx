@@ -10,6 +10,7 @@ import SubsystemsTab from '@/components/dashboard/SubsystemsTab';
 import VideoArchiveTab from '@/components/dashboard/VideoArchiveTab';
 import VelocityMetricsTab from '@/components/dashboard/VelocityMetricsTab';
 import MaterialsTab from '@/components/dashboard/MaterialsTab';
+import MeetingsTab from '@/components/dashboard/meetings/MeetingsTab';
 import RolesManagementTab from '@/components/dashboard/RolesManagementTab';
 import CredentialsVaultTab from '@/components/dashboard/CredentialsVaultTab';
 import ProfileView from '@/components/profile/ProfileView';
@@ -170,6 +171,11 @@ export default function DashboardTabContent({
       {/* Tab 7: Dedicated Research & Materials Repository */}
       {activeTab === 'materials' && (
         <MaterialsTab user={user} isCore={isCore} isLead={isLead} />
+      )}
+
+      {/* Tab 7B: Dedicated Google Meet & Attendance */}
+      {activeTab === 'meetings' && (
+        <MeetingsTab user={user} isCore={isCore} isLead={isLead} />
       )}
 
       {/* Tab 8: Master Role Management */}

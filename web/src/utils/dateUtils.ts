@@ -1,17 +1,43 @@
+export function getLocalMidnightMs(date = new Date()): number {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+export function parseDueEndOfDayMs(dueDateStr?: string): number | null {
+  if (!dueDateStr) return null;
+  const parts = dueDateStr.split('-');
+  if (parts.length !== 3) return null;
+  const ms = new Date(
+    parseInt(parts[0], 10),
+    parseInt(parts[1], 10) - 1,
+    parseInt(parts[2], 10),
+    23,
+    59,
+    59
+  ).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+export function isTaskOverdue(
+  task: { status: string; dueDate?: string },
+  todayMs = getLocalMidnightMs()
+): boolean {
+  if (task.status === 'done' || !task.dueDate) return false;
+  const dueMs = parseDueEndOfDayMs(task.dueDate);
+  return dueMs !== null && dueMs < todayMs;
+}
+
 export function formatRelativeDueDate(dueDateStr?: string): {
   text: string;
   className: string;
   isOverdue?: boolean;
   isDueSoon?: boolean;
 } | null {
-  if (!dueDateStr) return null;
-  const parts = dueDateStr.split('-');
-  if (parts.length !== 3) return null;
-  const target = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 23, 59, 59);
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const diffTime = target.getTime() - now.getTime();
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  const targetMs = parseDueEndOfDayMs(dueDateStr);
+  if (targetMs === null) return null;
+  const nowMs = getLocalMidnightMs();
+  const diffDays = Math.ceil((targetMs - nowMs) / (1000 * 60 * 60 * 24));
 
   if (diffDays < 0) {
     const overdueDays = Math.abs(diffDays);

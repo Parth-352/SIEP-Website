@@ -3,7 +3,7 @@
 > *Project: Riders Bay Smart Scrambler E-Bike | SIEP Season 7.0 (ISIEINDIA)*  
 > *All detailed ADR entries are sharded into 3 volumes strictly below 300 lines each.*  
 > *Companion Documents:* [.context/INDEX.md](file://.context/INDEX.md) | [.context/CODEBASE_MAP.md](file://.context/CODEBASE_MAP.md) | [.context/HANDOVER.md](file://.context/HANDOVER.md)  
-> *Last Synced:* 2026-12-02 20:08 IST (Scrambler Twin & Homepage Scroll World)
+> *Last Synced:* 2026-12-04 23:48 IST (Google Meet & Attendance Scoreboard Integration)
 
 ---
 
@@ -57,3 +57,4 @@
 | **ADR-034** | Universal 300-Line Upper Bound & Modular Bifurcation of Next.js Page Routes | 2026-11-15 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-034) |
 | **ADR-035** | Persistent 3D Scrambler Scroll World (`/`) & Blender Look-Dev Twin Pipeline | 2026-12-02 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-035) |
 | **ADR-036** | Mobile App & Website Portal Stage, Logic, Navigation & Design Unification | 2026-12-03 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-036) |
+| **ADR-037** | Google Meet Scheduling via Calendar Advanced Service, Option A PIN Attendance & Scoreboard | 2026-12-04 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-037) |

@@ -343,6 +343,7 @@ export default function MaterialsTab({ user, isCore, isLead }: MaterialsTabProps
       <div className="space-y-5 sm:space-y-6">
         {/* Operations Hero Banner matching Dashboard, Tasks, Build Log, Teams, Reports */}
         <OperationsBanner
+          compact
           subtitle="PROJECT OPERATIONS"
           title="Research & Materials"
           description="Technical documentation, research papers, datasheets, CAD specifications and engineering repository"

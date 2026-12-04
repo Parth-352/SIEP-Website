@@ -5,6 +5,8 @@ import { Task, TeamId, TaskStatus, UserProfile } from '@/lib/types';
 import { SpecialDeadlineFilter, DashboardTab } from '@/types/dashboard';
 import { getMemberByEmail } from '@/lib/members';
 import { isTaskAssignedToUser } from '@/lib/taskMatching';
+import { summarizeTasks } from '@/lib/taskStats';
+import { getLocalMidnightMs, isTaskOverdue, parseDueEndOfDayMs } from '@/utils/dateUtils';
 
 interface UseDashboardFiltersOptions {
   user: UserProfile | null;
@@ -60,15 +62,10 @@ export function useDashboardFilters({
 
   const myAssignedCount = myAssignedTasks.length;
 
-  const myTasksBreakdown = useMemo(() => {
-    const todo = myAssignedTasks.filter((t) => t.status === 'todo').length;
-    const inProgress = myAssignedTasks.filter((t) => t.status === 'in_progress').length;
-    const review = myAssignedTasks.filter((t) => t.status === 'review').length;
-    const done = myAssignedTasks.filter((t) => t.status === 'done').length;
-    const total = myAssignedTasks.length;
-    const completionPct = total > 0 ? Math.round((done / total) * 100) : 0;
-    return { todo, inProgress, review, done, total, completionPct };
-  }, [myAssignedTasks]);
+  const myTasksBreakdown = useMemo(
+    () => summarizeTasks(myAssignedTasks),
+    [myAssignedTasks]
+  );
 
   // Team Tasks Scope: STRICTLY user's own domain(s) only, newest assigned on top
   const domainScopedTasks = useMemo(() => {
@@ -84,9 +81,8 @@ export function useDashboardFilters({
   }, [tasks, user, memberDomainIds, isCoreAdmin]);
 
   const { overdueTasksList, dueThisWeekTasksList, underReviewTasksList } = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const nextWeek = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const todayMs = getLocalMidnightMs();
+    const nextWeekMs = todayMs + 7 * 24 * 60 * 60 * 1000;
 
     const overdue: Task[] = [];
     const dueThisWeek: Task[] = [];
@@ -95,11 +91,10 @@ export function useDashboardFilters({
     domainScopedTasks.forEach((t) => {
       if (t.status === 'review') review.push(t);
       if (t.status !== 'done' && t.dueDate) {
-        const parts = t.dueDate.split('-');
-        if (parts.length === 3) {
-          const target = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 23, 59, 59);
-          if (target.getTime() < today.getTime()) overdue.push(t);
-          else if (target.getTime() <= nextWeek.getTime()) dueThisWeek.push(t);
+        const targetMs = parseDueEndOfDayMs(t.dueDate);
+        if (targetMs !== null) {
+          if (targetMs < todayMs) overdue.push(t);
+          else if (targetMs <= nextWeekMs) dueThisWeek.push(t);
         }
       }
     });
@@ -109,28 +104,20 @@ export function useDashboardFilters({
 
   // Filtered Team Tasks (strictly domain-scoped on ALL tabs so badge counts match 1:1)
   const filteredTasks = useMemo(() => {
+    const todayMs = getLocalMidnightMs();
+    const nextWeekMs = todayMs + 7 * 24 * 60 * 60 * 1000;
+
     return domainScopedTasks.filter((task) => {
       if (assignedToMeOnly && user && !isTaskAssignedToUser(task, user)) return false;
       if (!assignedToMeOnly && selectedSubsystemFilter !== 'all' && task.teamId !== selectedSubsystemFilter) return false;
       if (selectedPriorityFilter !== 'all' && task.priority !== selectedPriorityFilter) return false;
 
       if (specialDeadlineFilter === 'overdue') {
-        if (task.status === 'done' || !task.dueDate) return false;
-        const parts = task.dueDate.split('-');
-        if (parts.length !== 3) return false;
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const target = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 23, 59, 59);
-        if (target.getTime() >= today.getTime()) return false;
+        if (!isTaskOverdue(task, todayMs)) return false;
       } else if (specialDeadlineFilter === 'due_week') {
         if (task.status === 'done' || !task.dueDate) return false;
-        const parts = task.dueDate.split('-');
-        if (parts.length !== 3) return false;
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const nextWeek = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
-        const target = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 23, 59, 59);
-        if (target.getTime() < today.getTime() || target.getTime() > nextWeek.getTime()) return false;
+        const targetMs = parseDueEndOfDayMs(task.dueDate);
+        if (targetMs === null || targetMs < todayMs || targetMs > nextWeekMs) return false;
       } else if (
         specialDeadlineFilter === 'review' ||
         specialDeadlineFilter === 'todo' ||

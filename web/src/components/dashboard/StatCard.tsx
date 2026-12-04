@@ -10,6 +10,7 @@ interface StatCardProps {
   valueColor?: string;
   subProgress?: number;
   subProgressColor?: string;
+  density?: 'default' | 'compact';
   onClick?: () => void;
 }
 
@@ -21,19 +22,26 @@ export default function StatCard({
   valueColor = "text-slate-900",
   subProgress,
   subProgressColor = "bg-orange-500",
+  density = 'default',
   onClick,
 }: StatCardProps) {
+  const isCompact = density === 'compact';
+
   return (
     <div
       onClick={onClick}
-      className={`bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between transition-all ${
+      className={`bg-white rounded-2xl border border-slate-200/80 ${
+        isCompact ? 'p-3.5 sm:p-4' : 'p-5'
+      } shadow-xs flex flex-col justify-between transition-all ${
         onClick ? 'cursor-pointer hover:border-slate-300 hover:shadow-sm' : ''
       }`}
     >
-      <div className="flex items-center gap-4">
+      <div className={`flex items-center ${isCompact ? 'gap-3' : 'gap-4'}`}>
         {/* Icon Container */}
         <div
-          className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border ${iconBg}`}
+          className={`${
+            isCompact ? 'w-10 h-10 rounded-xl' : 'w-12 h-12 rounded-xl'
+          } flex items-center justify-center shrink-0 border ${iconBg}`}
         >
           {icon}
         </div>
@@ -43,7 +51,11 @@ export default function StatCard({
           <p className="text-xs font-semibold text-slate-500 tracking-wide font-sans truncate">
             {label}
           </p>
-          <p className={`text-2xl sm:text-3xl font-extrabold font-sans tracking-tight mt-0.5 ${valueColor}`}>
+          <p
+            className={`${
+              isCompact ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
+            } font-extrabold font-sans tracking-tight mt-0.5 ${valueColor}`}
+          >
             {value}
           </p>
         </div>

@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { TEAMS_LIST } from '@/lib/teams';
 import { Task, TaskStatus, TeamId, UserProfile } from '@/lib/types';
 import { SpecialDeadlineFilter } from '@/types/dashboard';
+import { summarizeTasks } from '@/lib/taskStats';
 import OperationsBanner from './OperationsBanner';
 import MobileTeamTasksView from './tasks/MobileTeamTasksView';
 import DesktopTaskControls, { DesktopTaskFilterPill } from './tasks/DesktopTaskControls';
@@ -92,12 +93,7 @@ export default function TeamTasksTab({
   }
 
   const statusCounts = useMemo<Record<TaskStatus, number>>(
-    () => ({
-      todo: filteredTasks.filter((t) => t.status === 'todo').length,
-      in_progress: filteredTasks.filter((t) => t.status === 'in_progress').length,
-      review: filteredTasks.filter((t) => t.status === 'review').length,
-      done: filteredTasks.filter((t) => t.status === 'done').length,
-    }),
+    () => summarizeTasks(filteredTasks),
     [filteredTasks]
   );
 
@@ -183,6 +179,7 @@ export default function TeamTasksTab({
 
       <div className="hidden md:block space-y-6">
         <OperationsBanner
+          compact
           subtitle="PROJECT OPERATIONS"
           title="Tasks"
           description="Create, assign and track work across your squads"

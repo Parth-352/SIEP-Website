@@ -42,7 +42,8 @@ function authorizeScript() {
   DriveApp.getRootFolder();
   UrlFetchApp.fetch("https://www.google.com");
   MailApp.getRemainingDailyQuota();
-  Logger.log("ALL PERMISSIONS AUTHORIZED (Drive, UrlFetch, Mail)! You can now deploy.");
+  CalendarApp.getDefaultCalendar();
+  Logger.log("ALL PERMISSIONS AUTHORIZED (Drive, UrlFetch, Mail, Calendar)! You can now deploy.");
 }
 
 
@@ -70,6 +71,10 @@ function doPost(e) {
       return handleSendInquiryMail(data);
     } else if (action === "sendTaskNotification" || action === "sendTaskAssignmentNotification") {
       return handleSendTaskNotification(data);
+    } else if (action === "createGoogleMeetEvent") {
+      return handleCreateGoogleMeetEvent(data);
+    } else if (action === "cancelGoogleMeetEvent") {
+      return handleCancelGoogleMeetEvent(data);
     } else if (action === "sendForgotPasswordOTP") {
       return handleSendForgotPasswordOTP(data);
     } else if (action === "updateTeamPassword") {
@@ -580,10 +585,116 @@ function responseJSON(obj) {
 }
 
 /**
- * Internal stub to ensure Apps Script automatically requests Drive, UrlFetch & Mail scopes
+ * Creates a Google Calendar event with an auto-generated Google Meet link.
+ * Requires the "Google Calendar API" Advanced Service enabled in Apps Script:
+ * Services (+) -> Google Calendar API -> Add.
+ */
+function handleCreateGoogleMeetEvent(data) {
+  try {
+    if (typeof Calendar === "undefined" || !Calendar.Events) {
+      return responseJSON({
+        success: false,
+        needsCalendarService: true,
+        error: "Google Calendar API Advanced Service is not enabled in Apps Script. Open script.google.com -> Services (+) -> Add 'Google Calendar API', then redeploy."
+      });
+    }
+
+    var title = String(data.title || "Riders Bay SIEP Sync");
+    var description = String(data.agenda || "SIEP 7.0 Engineering Team Sync");
+    var startIso = data.startIso;
+    var endIso = data.endIso;
+    if (!startIso || !endIso) {
+      return responseJSON({ success: false, error: "startIso and endIso are required" });
+    }
+
+    var rawAttendees = Array.isArray(data.attendees) ? data.attendees : [];
+    var attendees = [];
+    for (var i = 0; i < rawAttendees.length; i++) {
+      var email = String(rawAttendees[i] || "").trim();
+      if (email && email.indexOf("@") > 0) {
+        attendees.push({ email: email });
+      }
+    }
+
+    var eventResource = {
+      summary: "[SIEP] " + title,
+      description: description + "\n\nHosted via Riders Bay SIEP Portal: https://ridersbay.vercel.app/dashboard?tab=meetings",
+      start: { dateTime: startIso, timeZone: "Asia/Kolkata" },
+      end: { dateTime: endIso, timeZone: "Asia/Kolkata" },
+      attendees: attendees,
+      conferenceData: {
+        createRequest: {
+          requestId: Utilities.getUuid(),
+          conferenceSolutionKey: {
+            type: "hangoutsMeet"
+          }
+        }
+      }
+    };
+
+    var created = Calendar.Events.insert(eventResource, "primary", {
+      conferenceDataVersion: 1,
+      sendUpdates: attendees.length > 0 ? "all" : "none"
+    });
+
+    var meetUrl = created.hangoutLink || "";
+    if (!meetUrl && created.conferenceData && created.conferenceData.entryPoints) {
+      for (var j = 0; j < created.conferenceData.entryPoints.length; j++) {
+        if (created.conferenceData.entryPoints[j].entryPointType === "video") {
+          meetUrl = created.conferenceData.entryPoints[j].uri;
+          break;
+        }
+      }
+    }
+
+    if (!meetUrl) {
+      return responseJSON({
+        success: false,
+        error: "Calendar event created, but Google Meet link was not returned."
+      });
+    }
+
+    return responseJSON({
+      success: true,
+      meetUrl: meetUrl,
+      calendarEventId: created.id,
+      htmlLink: created.htmlLink || ""
+    });
+  } catch (err) {
+    return responseJSON({
+      success: false,
+      error: "Calendar Meet creation error: " + err.toString()
+    });
+  }
+}
+
+/**
+ * Cancels/removes a Google Calendar event by calendarEventId.
+ */
+function handleCancelGoogleMeetEvent(data) {
+  try {
+    var eventId = String(data.calendarEventId || "").trim();
+    if (!eventId) {
+      return responseJSON({ success: false, error: "calendarEventId is required" });
+    }
+    if (typeof Calendar !== "undefined" && Calendar.Events) {
+      Calendar.Events.remove("primary", eventId, { sendUpdates: "all" });
+      return responseJSON({ success: true });
+    }
+    var ev = CalendarApp.getDefaultCalendar().getEventById(eventId);
+    if (ev) ev.deleteEvent();
+    return responseJSON({ success: true });
+  } catch (err) {
+    return responseJSON({ success: false, error: "Cancel event error: " + err.toString() });
+  }
+}
+
+/**
+ * Internal stub to ensure Apps Script automatically requests Drive, UrlFetch, Mail & Calendar scopes
  */
 function _forceAuthScopes() {
   DriveApp.getRootFolder();
   UrlFetchApp.fetch("https://www.google.com");
   MailApp.getRemainingDailyQuota();
+  CalendarApp.getDefaultCalendar();
 }

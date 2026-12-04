@@ -104,6 +104,7 @@ export default function Navigation() {
   const isTeamsActive = isDashboard && currentTab === 'teams';
   const isReportsActive = isDashboard && (currentTab === 'metrics' || currentTab === 'reports');
   const isMaterialsActive = isDashboard && currentTab === 'materials';
+  const isMeetingsActive = isDashboard && currentTab === 'meetings';
   const isRolesActive = isDashboard && currentTab === 'roles';
   const isAssignedActive = isDashboard && currentTab === 'my_tasks';
   const isProfileActive = isDashboard && currentTab === 'profile';
@@ -179,6 +180,7 @@ export default function Navigation() {
                 isTeamsActive={isTeamsActive}
                 isReportsActive={isReportsActive}
                 isMaterialsActive={isMaterialsActive}
+                isMeetingsActive={isMeetingsActive}
                 isRolesActive={isRolesActive}
                 deckNotificationsCount={deckNotificationsCount}
                 isUserDropdownOpen={isUserDropdownOpen}
@@ -250,6 +252,7 @@ export default function Navigation() {
         isReportsActive={isReportsActive}
         isAssignedActive={isAssignedActive}
         isMaterialsActive={isMaterialsActive}
+        isMeetingsActive={isMeetingsActive}
         isRolesActive={isRolesActive}
         isProfileActive={isProfileActive}
         deckNotificationsCount={deckNotificationsCount}

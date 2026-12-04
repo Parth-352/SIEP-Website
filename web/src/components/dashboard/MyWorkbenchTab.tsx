@@ -5,6 +5,7 @@ import { UserProfile, Task, TaskStatus, TeamId } from '@/lib/types';
 import { TEAMS_LIST } from '@/lib/teams';
 import { STATUS_COLUMNS } from '@/constants/dashboard';
 import { DashboardTab } from '@/types/dashboard';
+import { summarizeTasks } from '@/lib/taskStats';
 import OperationsBanner from './OperationsBanner';
 import TaskCard from '@/components/shared/TaskCard';
 import MobileMyTasksView from './MobileMyTasksView';
@@ -44,12 +45,7 @@ export default function MyWorkbenchTab({
   const [mobileStatusTab, setMobileStatusTab] = useState<TaskStatus>('todo');
 
   const statusCounts = useMemo<Record<TaskStatus, number>>(
-    () => ({
-      todo: myAssignedTasks.filter((t) => t.status === 'todo').length,
-      in_progress: myAssignedTasks.filter((t) => t.status === 'in_progress').length,
-      review: myAssignedTasks.filter((t) => t.status === 'review').length,
-      done: myAssignedTasks.filter((t) => t.status === 'done').length,
-    }),
+    () => summarizeTasks(myAssignedTasks),
     [myAssignedTasks]
   );
 
@@ -99,6 +95,7 @@ export default function MyWorkbenchTab({
       {/* DESKTOP VIEW: PERSONAL WORKBENCH */}
       <div className="hidden md:block space-y-6">
         <OperationsBanner
+          compact
           subtitle="PERSONAL WORKBENCH"
           title="My Tasks"
           description={`Managing ${myAssignedTasks.length} deliverables assigned to ${user.displayName} (${myTasksBreakdown.done}/${myTasksBreakdown.total} completed — ${myTasksBreakdown.completionPct}%)`}
@@ -160,9 +157,10 @@ export default function MyWorkbenchTab({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
             {STATUS_COLUMNS.map((col) => {
-              const columnTasks = myAssignedTasks
-                .filter((t) => t.status === col.id)
-                .filter((t) => myTasksTabStatusFilter === 'all' || myTasksTabStatusFilter === col.id);
+              const columnTasks =
+                myTasksTabStatusFilter === 'all' || myTasksTabStatusFilter === col.id
+                  ? myAssignedTasks.filter((t) => t.status === col.id)
+                  : [];
 
               return (
                 <div

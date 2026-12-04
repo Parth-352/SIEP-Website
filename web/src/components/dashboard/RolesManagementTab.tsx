@@ -269,6 +269,7 @@ export default function RolesManagementTab({ user }: RolesManagementTabProps) {
     <div className="space-y-6 sm:space-y-8 animate-fadeIn font-sans">
       {/* 1. Hero Operations Banner */}
       <OperationsBanner
+        compact
         subtitle="EXECUTIVE COMMAND"
         title="Role & Team Authority"
         description="Exclusive master governance console: assign Captain, Vice Captain, domain leads, passwords, and permissions."

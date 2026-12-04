@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { WorkLog, Task, TeamId, InAppNotification, ActivityEvent, ResearchMaterial } from './types';
+import { WorkLog, Task, TeamId, InAppNotification, ActivityEvent, ResearchMaterial, Meeting } from './types';
 import { TeamMemberEntry, ROSTER_MEMBERS, getMemberDomains } from './members';
 
 export interface PartnerInquiry {
@@ -17,6 +17,7 @@ interface StoreData {
   logs: WorkLog[];
   tasks: Task[];
   materials?: ResearchMaterial[];
+  meetings?: Meeting[];
   members?: TeamMemberEntry[];
   activities?: ActivityEvent[];
   inquiries?: PartnerInquiry[];
@@ -464,7 +465,53 @@ export function deleteStoreMember(id: string): boolean {
   return false;
 }
 
+// ======================== MEETINGS API ========================
 
+export function getMeetings(): Meeting[] {
+  const store = readStore();
+  return [...(store.meetings || [])].sort((a, b) => b.scheduledStart - a.scheduledStart);
+}
 
+export function getMeetingById(id: string): Meeting | undefined {
+  const store = readStore();
+  return (store.meetings || []).find((m) => m.id === id);
+}
 
+export function createMeeting(meeting: Meeting): Meeting {
+  const store = readStore();
+  if (!store.meetings) {
+    store.meetings = [];
+  }
+  store.meetings.unshift(meeting);
+  writeStore(store);
+  return meeting;
+}
+
+export function updateMeeting(id: string, updates: Partial<Meeting>): Meeting | null {
+  const store = readStore();
+  if (!store.meetings) return null;
+  const idx = store.meetings.findIndex((m) => m.id === id);
+  if (idx === -1) return null;
+  const updated: Meeting = {
+    ...store.meetings[idx],
+    ...updates,
+    id: store.meetings[idx].id,
+    updatedAt: Date.now(),
+  };
+  store.meetings[idx] = updated;
+  writeStore(store);
+  return updated;
+}
+
+export function deleteMeeting(id: string): boolean {
+  const store = readStore();
+  if (!store.meetings) return false;
+  const initialLength = store.meetings.length;
+  store.meetings = store.meetings.filter((m) => m.id !== id);
+  if (store.meetings.length !== initialLength) {
+    writeStore(store);
+    return true;
+  }
+  return false;
+}
 

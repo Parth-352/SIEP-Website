@@ -57,7 +57,7 @@ export interface InAppNotification {
   title: string;
   message: string;
   taskId?: string;
-  kind?: 'assignment' | 'stage_change' | 'reminder' | 'review_needed';
+  kind?: 'assignment' | 'stage_change' | 'reminder' | 'review_needed' | 'meeting';
   taskStatus?: TaskStatus;
   teamId?: TeamId;
   targetUrl?: string;
@@ -112,7 +112,7 @@ export interface TaskComment {
 
 export interface ActivityEvent {
   id: string;
-  type: 'task_created' | 'task_status' | 'subtask_toggled' | 'comment_added' | 'log_submitted' | 'task_blocked' | 'hours_logged';
+  type: 'task_created' | 'task_status' | 'subtask_toggled' | 'comment_added' | 'log_submitted' | 'task_blocked' | 'hours_logged' | 'meeting_scheduled' | 'meeting_completed';
   memberName: string;
   teamId: TeamId;
   title: string;
@@ -179,4 +179,41 @@ export interface ResearchMaterial {
   tags?: string[];
   createdAt: number;
   updatedAt?: number;
+}
+
+export type MeetingStatus = 'scheduled' | 'live' | 'completed' | 'cancelled';
+export type AttendanceStatus = 'invited' | 'joined' | 'present' | 'absent' | 'excused';
+
+export interface MeetingAttendee {
+  memberId: string;
+  name: string;
+  email: string;
+  teamId: TeamId;
+  status: AttendanceStatus;
+  joinedViaPortalAt?: number;
+  checkedInAt?: number;
+  verifiedBy?: string;
+}
+
+export interface Meeting {
+  id: string;
+  title: string;
+  agenda: string;
+  squadIds: TeamId[];
+  isAllTeam: boolean;
+  scheduledStart: number;
+  scheduledEnd: number;
+  durationMinutes: number;
+  meetUrl: string;
+  calendarEventId?: string;
+  calendarHtmlLink?: string;
+  meetSource?: 'apps_script_calendar' | 'manual_link';
+  checkInPin: string;
+  pinActive: boolean;
+  status: MeetingStatus;
+  attendees: MeetingAttendee[];
+  createdBy: string;
+  createdByEmail: string;
+  createdAt: number;
+  updatedAt: number;
 }

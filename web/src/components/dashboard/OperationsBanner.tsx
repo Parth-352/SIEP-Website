@@ -6,6 +6,7 @@ interface OperationsBannerProps {
   title: string;
   subtitle?: string;
   description?: string;
+  compact?: boolean;
   action?: {
     label: string;
     onClick: () => void;
@@ -18,11 +19,16 @@ export default function OperationsBanner({
   title,
   subtitle = "PROJECT OPERATIONS",
   description,
+  compact = false,
   action,
   children,
 }: OperationsBannerProps) {
   return (
-    <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-[#111622] text-white p-5 sm:p-8 border border-slate-800 shadow-md">
+    <div
+      className={`relative overflow-hidden bg-[#111622] text-white border border-slate-800 shadow-md ${
+        compact ? 'rounded-xl sm:rounded-2xl p-4 sm:px-6 sm:py-4' : 'rounded-2xl sm:rounded-3xl p-5 sm:p-8'
+      }`}
+    >
       {/* Background Subtle Gradient & Glow */}
       <div className="absolute inset-0 bg-gradient-to-r from-[#0d111a] via-[#141a26] to-[#121620] pointer-events-none" />
 
@@ -72,33 +78,45 @@ export default function OperationsBanner({
       </svg>
 
       {/* Content */}
-      <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <span className="text-[11px] font-bold tracking-[0.22em] text-slate-400 uppercase font-sans">
-            {subtitle}
-          </span>
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white font-sans mt-0.5">
-            {title}
-          </h1>
-          {description && (
-            <p className="text-xs sm:text-sm text-slate-300 font-sans mt-1 max-w-2xl">
-              {description}
-            </p>
-          )}
+      <div className="relative z-10 space-y-1.5">
+        <div className="flex flex-wrap items-start sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="text-[10px] sm:text-[11px] font-bold tracking-[0.2em] text-slate-400 uppercase font-sans block">
+              {subtitle}
+            </span>
+            <h1
+              className={`font-extrabold tracking-tight text-white font-sans mt-0.5 truncate ${
+                compact ? 'text-lg sm:text-2xl' : 'text-2xl sm:text-3xl lg:text-4xl'
+              }`}
+            >
+              {title}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {action && (
+              <button
+                type="button"
+                onClick={action.onClick}
+                className="px-3.5 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-semibold text-xs sm:text-sm shadow-md transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                {action.icon}
+                <span>{action.label}</span>
+              </button>
+            )}
+            {children}
+          </div>
         </div>
 
-        {action && (
-          <button
-            type="button"
-            onClick={action.onClick}
-            className="self-start md:self-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-semibold text-xs sm:text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer shrink-0"
+        {description && (
+          <p
+            className={`text-slate-300 font-sans max-w-2xl ${
+              compact ? 'text-[11px] sm:text-xs line-clamp-2' : 'text-xs sm:text-sm'
+            }`}
           >
-            {action.icon}
-            <span>{action.label}</span>
-          </button>
+            {description}
+          </p>
         )}
-
-        {children}
       </div>
     </div>
   );

@@ -1,15 +1,15 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from 'react';
-import { TEAMS_LIST } from '@/lib/teams';
+import React, { useMemo, useState } from 'react';
 import { Task, WorkLog, TeamId, UserProfile } from '@/lib/types';
 import { DashboardTab, SpecialDeadlineFilter } from '@/types/dashboard';
-import { getDomainBadge } from '@/constants/dashboard';
+import { computeSquadProgress, summarizeTasks } from '@/lib/taskStats';
 
 import OperationsBanner from './OperationsBanner';
 import StatCard from './StatCard';
 import OverviewActivityCard from './OverviewActivityCard';
-import OverviewRecentTasksCard, { DashboardOverviewTaskFilter } from './OverviewRecentTasksCard';
+import OverviewFocusQueueCard from './OverviewFocusQueueCard';
+import SquadProgressCard from './shared/SquadProgressCard';
 
 interface DashboardOverviewTabProps {
   user?: UserProfile | null;
@@ -29,102 +29,111 @@ export default function DashboardOverviewTab({
   tasks,
   logs,
   memberDomainIds,
+  isCore,
+  isLead,
   setActiveTab,
+  setSelectedSubsystemFilter,
+  setSpecialDeadlineFilter,
   handleOpenTaskDetail,
 }: DashboardOverviewTabProps) {
-  const [overviewTaskFilter, setOverviewTaskFilter] = useState<DashboardOverviewTaskFilter>('all');
-  const [overviewSquadFilter, setOverviewSquadFilter] = useState<string>('all');
-  const allTasksSectionRef = useRef<HTMLDivElement>(null);
-
-  const prioritizedTeams = useMemo(() => {
-    return [...TEAMS_LIST]
-      .filter((t) => t.id !== 'core')
-      .sort((a, b) => {
-        const aIsMine = memberDomainIds.includes(a.id);
-        const bIsMine = memberDomainIds.includes(b.id);
-        if (aIsMine && !bIsMine) return -1;
-        if (!aIsMine && bIsMine) return 1;
-        return 0;
-      });
-  }, [memberDomainIds]);
-
-  const totalTasksCount = tasks.length;
-  const inProgressTasksCount = useMemo(
-    () => tasks.filter((t) => t.status === 'in_progress').length,
-    [tasks]
-  );
-  const completedTasksCount = useMemo(
-    () => tasks.filter((t) => t.status === 'done').length,
-    [tasks]
+  const [mobileSecondaryView, setMobileSecondaryView] = useState<'pulse' | 'activity'>('pulse');
+  const stats = useMemo(() => summarizeTasks(tasks), [tasks]);
+  const squadProgress = useMemo(
+    () => computeSquadProgress(tasks, memberDomainIds),
+    [tasks, memberDomainIds]
   );
 
-  const overdueCount = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return tasks.filter((t) => {
-      if (t.status === 'done' || !t.dueDate) return false;
-      const parts = t.dueDate.split('-');
-      if (parts.length !== 3) return false;
-      const due = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]), 23, 59, 59);
-      return due.getTime() < today.getTime();
-    }).length;
-  }, [tasks]);
-
-  const scrollToAllTasks = (filter: DashboardOverviewTaskFilter, squad = 'all') => {
-    setOverviewTaskFilter(filter);
-    setOverviewSquadFilter(squad);
-    allTasksSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const navigateToTasks = (
+    deadlineFilter: SpecialDeadlineFilter = 'all',
+    subsystemFilter = 'all'
+  ) => {
+    setSpecialDeadlineFilter(deadlineFilter);
+    setSelectedSubsystemFilter(subsystemFilter);
+    setActiveTab('team_tasks');
   };
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-5">
       <OperationsBanner
+        compact
         subtitle="PROJECT OPERATIONS"
         title="Dashboard"
-        description="Monitor all team tasks, engineering progress, and recent activities"
-      />
+        description="Squad health, priority focus, and recent activity across all engineering subsystems"
+        action={
+          isCore || isLead
+            ? {
+                label: '+ New Task',
+                onClick: () => {
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('siep_open_create_modal'));
+                  }
+                },
+              }
+            : undefined
+        }
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('meetings');
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('siep_tab_change', { detail: 'meetings' }));
+            }
+          }}
+          className="px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-semibold text-xs sm:text-sm shadow-sm transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer shrink-0"
+        >
+          <svg className="w-4 h-4 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          <span>Meeting</span>
+        </button>
+      </OperationsBanner>
 
-      {/* Global Dashboard KPI Cards — clicking scrolls smoothly to All Team Tasks below */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {/* Global KPI Strip — routes directly into filtered Team Tasks */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
         <StatCard
+          density="compact"
           label="Total Tasks"
-          value={totalTasksCount}
+          value={stats.total}
           iconBg="bg-blue-50 text-blue-600 border-blue-100"
           icon={
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
             </svg>
           }
-          onClick={() => scrollToAllTasks('all')}
+          onClick={() => navigateToTasks('all')}
         />
 
         <StatCard
+          density="compact"
           label="In Progress"
-          value={inProgressTasksCount}
+          value={stats.in_progress}
           iconBg="bg-amber-50 text-amber-600 border-amber-100"
           icon={
             <svg className="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 24 24">
               <path d="M8 5v14l11-7z" />
             </svg>
           }
-          onClick={() => scrollToAllTasks('in_progress')}
+          onClick={() => navigateToTasks('in_progress')}
         />
 
         <StatCard
+          density="compact"
           label="Completed"
-          value={completedTasksCount}
+          value={stats.done}
           iconBg="bg-emerald-50 text-emerald-600 border-emerald-100"
           icon={
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
             </svg>
           }
-          onClick={() => scrollToAllTasks('done')}
+          onClick={() => navigateToTasks('done')}
         />
 
         <StatCard
+          density="compact"
           label="Overdue"
-          value={overdueCount}
+          value={stats.overdue}
           iconBg="bg-rose-50 text-rose-600 border-rose-100"
           valueColor="text-rose-600 font-extrabold"
           icon={
@@ -132,99 +141,68 @@ export default function DashboardOverviewTab({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
             </svg>
           }
-          onClick={() => scrollToAllTasks('overdue')}
+          onClick={() => navigateToTasks('overdue')}
         />
       </div>
 
-      {/* Unified 2-Column Content: Squad Progress & Recent Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                </svg>
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 font-sans">Team Progress</h3>
-                <p className="text-xs text-slate-500 font-sans">Completion across all 8 engineering squads</p>
-              </div>
-            </div>
+      {/* Action Focus Queue + Mobile Switcher + Squad Pulse & Activity */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+        <div className="lg:col-span-7 space-y-4 sm:space-y-5">
+          <OverviewFocusQueueCard
+            tasks={tasks}
+            user={user}
+            memberDomainIds={memberDomainIds}
+            onOpenTaskDetail={(t) => handleOpenTaskDetail?.(t)}
+            onViewAllTasks={() => navigateToTasks('all')}
+          />
 
+          {/* Mobile-only segment switch to keep phone Overview compact */}
+          <div className="lg:hidden grid grid-cols-2 gap-1.5 bg-slate-200/70 p-1 rounded-xl">
             <button
               type="button"
-              onClick={() => setActiveTab('teams')}
-              className="text-xs font-semibold text-slate-600 hover:text-orange-600 transition-colors flex items-center gap-1 cursor-pointer shrink-0"
+              onClick={() => setMobileSecondaryView('pulse')}
+              className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                mobileSecondaryView === 'pulse'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600'
+              }`}
             >
-              <span>View Teams</span>
-              <span className="text-sm font-normal">&rarr;</span>
+              Squad Pulse ({stats.completionPct}%)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileSecondaryView('activity')}
+              className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                mobileSecondaryView === 'activity'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-600'
+              }`}
+            >
+              Recent Activity
             </button>
           </div>
 
-          <div className="space-y-2.5 pt-1">
-            {prioritizedTeams.map((squad) => {
-              const squadTasks = tasks.filter((t) => t.teamId === squad.id);
-              const squadCompleted = squadTasks.filter((t) => t.status === 'done').length;
-              const squadTotal = squadTasks.length;
-              const pct = squadTotal > 0 ? Math.round((squadCompleted / squadTotal) * 100) : 0;
-              const domainBadge = getDomainBadge(squad.id);
-              const isMySquad = memberDomainIds.includes(squad.id);
-
-              return (
-                <div
-                  key={squad.id}
-                  onClick={() => scrollToAllTasks('all', squad.id)}
-                  className="flex items-center gap-2.5 sm:gap-3.5 hover:bg-slate-50/80 p-2 rounded-xl transition-colors cursor-pointer group"
-                >
-                  <span className={`w-12 sm:w-14 text-center py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wider border shrink-0 ${domainBadge.bg}`}>
-                    {domainBadge.code}
-                  </span>
-
-                  <div className="w-28 sm:w-44 truncate shrink-0 flex items-center gap-1.5">
-                    <span className="text-xs font-semibold text-slate-800 font-sans truncate group-hover:text-orange-600 transition-colors">
-                      {squad.shortName}
-                    </span>
-                    {isMySquad && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" title="Your Squad" />
-                    )}
-                  </div>
-
-                  <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-amber-500 to-orange-500 rounded-full transition-all duration-500"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-
-                  <span className="text-xs font-bold text-slate-900 font-sans w-9 text-right shrink-0 tabular-nums">
-                    {pct}%
-                  </span>
-
-                  <span className="hidden sm:inline text-xs text-slate-400 font-medium font-sans w-12 text-right shrink-0 tabular-nums">
-                    {squadCompleted} / {squadTotal}
-                  </span>
-                </div>
-              );
-            })}
+          <div className={mobileSecondaryView === 'activity' ? 'block' : 'hidden lg:block'}>
+            <OverviewActivityCard logs={logs} tasks={tasks} />
           </div>
         </div>
 
-        <OverviewActivityCard logs={logs} tasks={tasks} />
-      </div>
-
-      {/* Scroll Target: All Team Tasks shown to everyone in Dashboard, newest assigned on top */}
-      <div ref={allTasksSectionRef} id="dashboard-all-tasks" className="scroll-mt-24">
-        <OverviewRecentTasksCard
-          tasks={tasks}
-          user={user}
-          memberDomainIds={memberDomainIds}
-          activeFilter={overviewTaskFilter}
-          onFilterChange={setOverviewTaskFilter}
-          selectedSquadFilter={overviewSquadFilter}
-          onClearSquadFilter={() => setOverviewSquadFilter('all')}
-          onOpenTaskDetail={(t) => handleOpenTaskDetail?.(t)}
-        />
+        <div
+          className={`${
+            mobileSecondaryView === 'pulse' ? 'block' : 'hidden lg:block'
+          } lg:col-span-5`}
+        >
+          <SquadProgressCard
+            title="Squad Pulse"
+            subtitle={`Overall completion: ${stats.completionPct}%`}
+            completionPct={stats.completionPct}
+            items={squadProgress}
+            variant="overview"
+            actionLabel="Teams"
+            onAction={() => setActiveTab('teams')}
+            onSelectSquad={(squadId) => navigateToTasks('all', squadId)}
+          />
+        </div>
       </div>
     </div>
   );

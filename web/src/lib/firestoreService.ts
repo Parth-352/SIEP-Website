@@ -6,7 +6,7 @@ import {
   setDoc, 
   deleteDoc, 
 } from 'firebase/firestore';
-import { Task, WorkLog, TeamId, TaskStatus, TaskPriority, MemberProfileData, ResearchMaterial } from './types';
+import { Task, WorkLog, TeamId, TaskStatus, TaskPriority, MemberProfileData, ResearchMaterial, Meeting } from './types';
 import { TeamMemberEntry, ROSTER_MEMBERS, getMemberDomains } from './members';
 
 // ======================== TASKS FIRESTORE ========================
@@ -516,6 +516,90 @@ export async function deleteFirestoreMember(id: string): Promise<boolean> {
     return true;
   } catch (err) {
     console.warn('Firestore deleteFirestoreMember error:', err);
+    return false;
+  }
+}
+
+// ======================== MEETINGS FIRESTORE ========================
+
+export async function getFirestoreMeetings(): Promise<Meeting[] | null> {
+  if (!isFirebaseConfigured() || !db) return null;
+  try {
+    const col = collection(db, 'meetings');
+    const snapshot = await getDocs(col);
+    const list: Meeting[] = [];
+    snapshot.forEach((d) => {
+      const data = d.data();
+      list.push({
+        id: d.id,
+        title: data.title || '',
+        agenda: data.agenda || '',
+        squadIds: Array.isArray(data.squadIds) ? data.squadIds : ['core'],
+        isAllTeam: Boolean(data.isAllTeam),
+        scheduledStart: Number(data.scheduledStart || Date.now()),
+        scheduledEnd: Number(data.scheduledEnd || Date.now() + 3600000),
+        durationMinutes: Number(data.durationMinutes || 45),
+        meetUrl: data.meetUrl || '',
+        calendarEventId: data.calendarEventId || undefined,
+        calendarHtmlLink: data.calendarHtmlLink || undefined,
+        meetSource: data.meetSource || 'manual_link',
+        checkInPin: String(data.checkInPin || '0000'),
+        pinActive: data.pinActive !== undefined ? Boolean(data.pinActive) : true,
+        status: data.status || 'scheduled',
+        attendees: Array.isArray(data.attendees) ? data.attendees : [],
+        createdBy: data.createdBy || 'Leadership',
+        createdByEmail: data.createdByEmail || '',
+        createdAt: Number(data.createdAt || Date.now()),
+        updatedAt: Number(data.updatedAt || Date.now()),
+      });
+    });
+    return list.sort((a, b) => b.scheduledStart - a.scheduledStart);
+  } catch (err) {
+    console.warn('Firestore getFirestoreMeetings error (falling back to local store):', err);
+    return null;
+  }
+}
+
+export async function saveFirestoreMeeting(meeting: Meeting): Promise<boolean> {
+  if (!isFirebaseConfigured() || !db) return false;
+  try {
+    const docRef = doc(db, 'meetings', meeting.id);
+    await setDoc(docRef, {
+      title: meeting.title,
+      agenda: meeting.agenda || '',
+      squadIds: meeting.squadIds || ['core'],
+      isAllTeam: Boolean(meeting.isAllTeam),
+      scheduledStart: meeting.scheduledStart,
+      scheduledEnd: meeting.scheduledEnd,
+      durationMinutes: meeting.durationMinutes,
+      meetUrl: meeting.meetUrl,
+      calendarEventId: meeting.calendarEventId || null,
+      calendarHtmlLink: meeting.calendarHtmlLink || null,
+      meetSource: meeting.meetSource || 'manual_link',
+      checkInPin: meeting.checkInPin,
+      pinActive: Boolean(meeting.pinActive),
+      status: meeting.status,
+      attendees: meeting.attendees || [],
+      createdBy: meeting.createdBy,
+      createdByEmail: meeting.createdByEmail,
+      createdAt: meeting.createdAt,
+      updatedAt: meeting.updatedAt || Date.now(),
+    }, { merge: true });
+    return true;
+  } catch (err) {
+    console.warn('Firestore saveFirestoreMeeting error:', err);
+    return false;
+  }
+}
+
+export async function deleteFirestoreMeeting(id: string): Promise<boolean> {
+  if (!isFirebaseConfigured() || !db) return false;
+  try {
+    const docRef = doc(db, 'meetings', id);
+    await deleteDoc(docRef);
+    return true;
+  } catch (err) {
+    console.warn('Firestore deleteFirestoreMeeting error:', err);
     return false;
   }
 }

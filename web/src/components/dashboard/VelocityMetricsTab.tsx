@@ -6,8 +6,10 @@ import { ROSTER_MEMBERS } from '@/lib/members';
 import { Task, WorkLog } from '@/lib/types';
 import { DashboardTab } from '@/types/dashboard';
 import { getLogWorkStatus } from '@/components/log/logConfig';
+import { computeSquadProgress, summarizeTasks } from '@/lib/taskStats';
 import OperationsBanner from './OperationsBanner';
 import StatCard from './StatCard';
+import SquadProgressList from './shared/SquadProgressList';
 
 interface VelocityMetricsTabProps {
   tasks: Task[];
@@ -22,18 +24,16 @@ interface VelocityMetricsTabProps {
 export default function VelocityMetricsTab({
   tasks,
   logs,
-  handleManualSync,
-  isManualSyncing,
   handleOpenTaskDetail,
-  setSelectedSubsystemFilter,
   setActiveTab,
 }: VelocityMetricsTabProps) {
   const [reportTab, setReportTab] = useState<'overview' | 'members' | 'blockers'>('overview');
   const [memberSearchQuery, setMemberSearchQuery] = useState<string>('');
 
-  const completedTasks = useMemo(() => tasks.filter((t) => t.status === 'done').length, [tasks]);
-  const totalTasks = tasks.length;
-  const overallProgressPct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+  const taskSummary = useMemo(() => summarizeTasks(tasks), [tasks]);
+  const completedTasks = taskSummary.done;
+  const totalTasks = taskSummary.total;
+  const overallProgressPct = taskSummary.completionPct;
 
   const testLogsCount = useMemo(() => {
     return logs.filter((l) => getLogWorkStatus(l) === 'testing').length;
@@ -47,21 +47,18 @@ export default function VelocityMetricsTab({
     return tasks.filter((t) => t.isBlocked && t.status !== 'done');
   }, [tasks]);
 
-  // Squad Subsystem Metrics
-  const squadMetrics = useMemo(() => {
-    return TEAMS_LIST.filter((t) => t.id !== 'core').map((team) => {
-      const squadTasks = tasks.filter((t) => t.teamId === team.id);
-      const doneTasks = squadTasks.filter((t) => t.status === 'done').length;
-      const total = squadTasks.length;
-      const pct = total > 0 ? Math.round((doneTasks / total) * 100) : 0;
-      return {
-        team,
-        doneTasks,
-        total,
-        pct,
-      };
-    });
-  }, [tasks]);
+  // Squad Subsystem Metrics (shared reducer)
+  const squadProgressItems = useMemo(() => computeSquadProgress(tasks), [tasks]);
+  const squadMetrics = useMemo(
+    () =>
+      squadProgressItems.map((item) => ({
+        team: item.team,
+        doneTasks: item.completed,
+        total: item.total,
+        pct: item.pct,
+      })),
+    [squadProgressItems]
+  );
 
   // Member contributions
   const memberContributions = useMemo(() => {
@@ -124,6 +121,7 @@ export default function VelocityMetricsTab({
     <div className="space-y-6">
       {/* Operations Hero Banner matching Mockup 5 */}
       <OperationsBanner
+        compact
         subtitle="PROJECT OPERATIONS"
         title="Reports"
         description="Insights, progress and documentation"
@@ -294,31 +292,7 @@ export default function VelocityMetricsTab({
             </h3>
           </div>
 
-          <div className="space-y-3 pt-1">
-            {TEAMS_LIST.filter((t) => t.id !== 'core').map((team) => {
-              const teamTasks = tasks.filter((t) => t.teamId === team.id);
-              const done = teamTasks.filter((t) => t.status === 'done').length;
-              const pct = teamTasks.length > 0 ? Math.round((done / teamTasks.length) * 100) : 0;
-
-              return (
-                <div key={team.id} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-800 flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: team.color }} />
-                      <span>{team.shortName}</span>
-                    </span>
-                    <span className="font-bold text-slate-900">{pct}%</span>
-                  </div>
-                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-amber-500 to-orange-500 rounded-full transition-all duration-500"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <SquadProgressList items={squadProgressItems} variant="metrics" />
         </div>
 
         {/* Card 3: Recent Reports List */}

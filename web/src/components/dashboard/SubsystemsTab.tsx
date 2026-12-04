@@ -4,9 +4,11 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { TEAMS_LIST, TEAMS } from '@/lib/teams';
 import { Task, WorkLog, TeamId } from '@/lib/types';
 import { ROSTER_MEMBERS, TeamMemberEntry, getMemberDomains } from '@/lib/members';
+import { computeSquadProgress, summarizeTasks } from '@/lib/taskStats';
 import OperationsBanner from './OperationsBanner';
 import StatCard from './StatCard';
 import SubsystemsMembersCard from './SubsystemsMembersCard';
+import SquadProgressCard from './shared/SquadProgressCard';
 
 interface SubsystemsTabProps {
   tasks: Task[];
@@ -22,6 +24,7 @@ export default function SubsystemsTab({
   tasks,
   isCore,
   isLead,
+  memberDomainIds = [],
   handleViewTeamTasksInKanban,
 }: SubsystemsTabProps) {
   const [activeTabFilter, setActiveTabFilter] = useState<'all' | 'squads' | 'core' | 'roles'>('all');
@@ -73,20 +76,16 @@ export default function SubsystemsTab({
     return filteredMembers.slice(start, start + MEMBERS_PER_PAGE);
   }, [filteredMembers, memberPage]);
 
-  const squadProgressList = useMemo(() => {
-    return TEAMS_LIST.filter((t) => t.id !== 'core').map((team) => {
-      const teamTasks = tasks.filter((t) => t.teamId === team.id);
-      const completed = teamTasks.filter((t) => t.status === 'done').length;
-      const total = teamTasks.length;
-      const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
-      const memberCount = teamMembers.filter((m) => getMemberDomains(m).includes(team.id)).length;
-      return { ...team, memberCount, pct, completed, total };
-    });
-  }, [tasks, teamMembers]);
+  const overallCompletionPct = useMemo(() => summarizeTasks(tasks).completionPct, [tasks]);
+  const squadProgressList = useMemo(
+    () => computeSquadProgress(tasks, memberDomainIds, teamMembers),
+    [tasks, memberDomainIds, teamMembers]
+  );
 
   return (
     <div className="space-y-5 sm:space-y-6">
       <OperationsBanner
+        compact
         subtitle="PROJECT OPERATIONS"
         title="Teams"
         description="Manage team members, roles and squad progress"
@@ -166,41 +165,14 @@ export default function SubsystemsTab({
           handleViewTeamTasksInKanban={handleViewTeamTasksInKanban}
         />
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-            <svg className="w-4 h-4 text-slate-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-            </svg>
-            <h3 className="text-sm font-bold text-slate-900 font-sans">Squad Overview</h3>
-          </div>
-
-          <div className="space-y-3 pt-1">
-            {squadProgressList.map((squad) => (
-              <div
-                key={squad.id}
-                onClick={() => handleViewTeamTasksInKanban(squad.id)}
-                className="space-y-1.5 hover:bg-slate-50 p-2 rounded-xl transition-colors cursor-pointer group"
-              >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-800 group-hover:text-orange-600 transition-colors">
-                    {squad.shortName}
-                  </span>
-                  <span className="font-bold text-slate-900">{squad.pct}%</span>
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>{squad.memberCount} members</span>
-                  <span>{squad.completed}/{squad.total} tasks</span>
-                </div>
-                <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-amber-500 to-orange-500 rounded-full transition-all duration-500"
-                    style={{ width: `${squad.pct}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <SquadProgressCard
+          title="Squad Overview"
+          subtitle={`Overall completion: ${overallCompletionPct}%`}
+          completionPct={overallCompletionPct}
+          items={squadProgressList}
+          variant="detailed"
+          onSelectSquad={handleViewTeamTasksInKanban}
+        />
       </div>
     </div>
   );

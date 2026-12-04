@@ -10,6 +10,7 @@ export type DashboardTab =
   | 'videos'
   | 'metrics'
   | 'materials'
+  | 'meetings'
   | 'roles'
   | 'accounts';
 
