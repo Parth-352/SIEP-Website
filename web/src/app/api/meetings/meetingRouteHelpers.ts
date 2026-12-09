@@ -159,13 +159,14 @@ export async function loadSyncedMeetings(): Promise<{ meetings: Meeting[]; sourc
 }
 
 /**
- * Sends in-app / PWA notifications for newly scheduled meetings.
+ * Sends in-app / PWA notifications when a meeting is scheduled or goes live.
  */
 export async function dispatchMeetingScheduledNotifications(
   meeting: Meeting,
   hostEmail: string
 ): Promise<void> {
   const cleanHost = hostEmail.trim().toLowerCase();
+  const isLive = meeting.status === 'live';
   const formattedStart = new Date(meeting.scheduledStart).toLocaleString('en-IN', {
     timeZone: 'Asia/Kolkata',
     month: 'short',
@@ -173,6 +174,12 @@ export async function dispatchMeetingScheduledNotifications(
     hour: '2-digit',
     minute: '2-digit',
   });
+
+  const actorName = isLive ? (meeting.startedBy || meeting.createdBy) : meeting.createdBy;
+  const title = isLive ? `Meeting Live Now: ${meeting.title}` : `Meet Scheduled: ${meeting.title}`;
+  const message = isLive
+    ? `${actorName} started the Google Meet. Open Meetings tab to join & verify attendance.`
+    : `${actorName} scheduled a Google Meet for ${formattedStart} IST. Open Meetings tab to join.`;
 
   const recipients = meeting.attendees.filter(
     (a) => a.email && a.email.trim().toLowerCase() !== cleanHost
@@ -183,8 +190,8 @@ export async function dispatchMeetingScheduledNotifications(
       persistNotification({
         recipientEmail: attendee.email,
         recipientName: attendee.name,
-        title: `Meet Scheduled: ${meeting.title}`,
-        message: `${meeting.createdBy} scheduled a Google Meet for ${formattedStart} IST. Open Meetings tab to join.`,
+        title,
+        message,
         kind: 'meeting',
         teamId: meeting.squadIds[0] || 'core',
         targetUrl: `/dashboard?tab=meetings&meetingId=${encodeURIComponent(meeting.id)}`,

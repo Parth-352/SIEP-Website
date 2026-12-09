@@ -283,16 +283,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    void dispatchMeetingScheduledNotifications(newMeeting, newMeeting.createdByEmail);
-    void persistActivityEvent({
-      type: startNow ? 'meeting_started' : 'meeting_scheduled',
-      memberName: newMeeting.createdBy,
-      teamId: squadIds[0] || 'core',
-      title: newMeeting.title,
-      detail: startNow
-        ? `Host went live immediately (${attendees.length} invited)`
-        : `Scheduled for ${attendees.length} member(s)`,
-    });
+    await Promise.allSettled([
+      dispatchMeetingScheduledNotifications(newMeeting, newMeeting.createdByEmail),
+      persistActivityEvent({
+        type: startNow ? 'meeting_started' : 'meeting_scheduled',
+        memberName: newMeeting.createdBy,
+        teamId: squadIds[0] || 'core',
+        title: newMeeting.title,
+        detail: startNow
+          ? `Host went live immediately (${attendees.length} invited)`
+          : `Scheduled for ${attendees.length} member(s)`,
+      }),
+    ]);
 
     return NextResponse.json(
       { success: true, meeting: newMeeting },
@@ -479,17 +481,6 @@ export async function PATCH(request: NextRequest) {
           startedBy: actorName,
           pinActive: true,
         };
-        void persistActivityEvent({
-          type: 'meeting_started',
-          memberName: actorName,
-          teamId: existing.squadIds[0] || 'core',
-          title: existing.title,
-          detail: `Live session started by ${actorName}`,
-        });
-        void dispatchMeetingScheduledNotifications(
-          { ...existing, status: 'live', actualStart: now },
-          cleanEmail
-        );
       } else if (action === 'BULK_MARK_JOINED_PRESENT') {
         updatedAttendees = updatedAttendees.map((a) =>
           a.status === 'joined'
@@ -585,6 +576,19 @@ export async function PATCH(request: NextRequest) {
           { status: 500 }
         );
       }
+    }
+
+    if (action === 'START_MEETING') {
+      await Promise.allSettled([
+        dispatchMeetingScheduledNotifications(updatedMeeting, cleanEmail),
+        persistActivityEvent({
+          type: 'meeting_started',
+          memberName: updatedMeeting.startedBy || session.name || 'Host',
+          teamId: updatedMeeting.squadIds[0] || 'core',
+          title: updatedMeeting.title,
+          detail: `Live session started by ${updatedMeeting.startedBy || session.name || 'Host'}`,
+        }),
+      ]);
     }
 
     const effective = resolveEffectiveMeetingStatus(updatedMeeting);

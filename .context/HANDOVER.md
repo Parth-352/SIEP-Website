@@ -1,12 +1,16 @@
 # 🤝 AGENT HANDOVER DOCUMENT
 > **Living Context for Seamless Agent-to-Agent Session Continuity**  
 > *Project: Riders Bay Smart Scrambler E-Bike | SIEP Season 7.0 (ISIEINDIA)*  
-> *Last Updated:* 2026-12-09 19:20 IST | **Branch:** `main` | **Head:** `d883283` + Server-Side `firebase-admin` Firestore Migration & Strict `firestore.rules` Lockdown
+> *Last Updated:* 2026-12-09 20:59 IST | **Branch:** `main` | **Head:** `6c63ed6` + Native PWA Meeting Notifications (Schedule + Live Start)
 
 ---
 
 ## 📌 1. WHAT WAS ACCOMPLISHED IN THIS SESSION
-1. **Diagnosed & Fixed Firestore `permission-denied` Blocking Meeting Creation (2026-12-09):**
+1. **Native Mobile/PWA Meeting Notifications (2026-12-09):**
+   - Enabled `notif.type === 'meeting'` in [nativeNotifications.ts](file://web/src/lib/nativeNotifications.ts) (`dispatchPendingNativeNotifications`) and mapped `sn.kind === 'meeting'` to `high` priority in [notifications.ts](file://web/src/lib/notifications.ts).
+   - Updated `dispatchMeetingScheduledNotifications` in [meetingRouteHelpers.ts](file://web/src/app/api/meetings/meetingRouteHelpers.ts) to emit distinct titles (`"Meeting Live Now: <title>"` when `status === 'live'` vs `"Meet Scheduled: <title>"` when scheduled) so starting an already-scheduled meeting is never deduplicated away.
+   - `await`ed notification + activity writes in [meetings/route.ts](file://web/src/app/api/meetings/route.ts) (`POST` and `PATCH` `START_MEETING` after Firestore persistence succeeds) so serverless handlers don't drop writes.
+2. **Diagnosed & Fixed Firestore `permission-denied` Blocking Meeting Creation (2026-12-09):**
    - **Root Cause:** Live read-only checks against Firestore returned `permission-denied: Missing or insufficient permissions.` across `tasks`, `meetings`, `roster_members`, and `logs`. Next.js API routes had been using the unauthenticated Client Web SDK (`firebase/firestore` with `request.auth == null`), which failed once Test Mode / auth rules blocked unauthenticated client access.
    - **Server-Side `firebase-admin` Migration ([firebaseAdmin.ts](file://web/src/lib/firebaseAdmin.ts), [firestoreBackend.ts](file://web/src/lib/firestoreBackend.ts), [firestoreService.ts](file://web/src/lib/firestoreService.ts), [notificationStore.ts](file://web/src/lib/notificationStore.ts), [notificationService.ts](file://web/src/lib/notificationService.ts), [taskRouteHelpers.ts](file://web/src/app/api/tasks/taskRouteHelpers.ts)):**
      - Installed `firebase-admin` in `web/package.json`.
@@ -39,7 +43,7 @@
 
 ## 📂 2. MODIFIED / CREATED FILES (THIS SESSION)
 - **Created (2026-12-09):** `firestore.rules`, `web/src/lib/firebaseAdmin.ts`, `web/src/lib/firestoreBackend.ts`
-- **Modified (2026-12-09):** `web/package.json`, `web/package-lock.json`, `web/.env.example`, `web/src/lib/firestoreService.ts`, `web/src/lib/notificationStore.ts`, `web/src/lib/notificationService.ts`, `web/src/app/api/tasks/taskRouteHelpers.ts`, `web/src/app/api/meetings/route.ts`, `web/src/app/api/tasks/route.ts`, `web/src/components/dashboard/meetings/MeetingsTab.tsx`, `web/src/components/dashboard/hooks/useDashboardData.ts`, `web/src/components/navigation/useDeckNotificationsSync.ts`
+- **Modified (2026-12-09):** `web/package.json`, `web/package-lock.json`, `web/.env.example`, `web/src/lib/firestoreService.ts`, `web/src/lib/notificationStore.ts`, `web/src/lib/notificationService.ts`, `web/src/lib/nativeNotifications.ts`, `web/src/lib/notifications.ts`, `web/src/app/api/tasks/taskRouteHelpers.ts`, `web/src/app/api/meetings/meetingRouteHelpers.ts`, `web/src/app/api/meetings/route.ts`, `web/src/app/api/tasks/route.ts`, `web/src/components/dashboard/meetings/MeetingsTab.tsx`, `web/src/components/dashboard/hooks/useDashboardData.ts`, `web/src/components/navigation/useDeckNotificationsSync.ts`
 - **Prior Session Created:** `web/src/lib/meetingStats.ts`, `web/src/app/api/meetings/meetingRouteHelpers.ts`, `web/src/app/api/meetings/route.ts`, `web/src/components/dashboard/meetings/MeetingsTab.tsx`, `web/src/components/dashboard/meetings/MeetingCard.tsx`, `web/src/components/dashboard/meetings/ScheduleMeetingModal.tsx`, `web/src/components/dashboard/meetings/AttendanceLeaderboard.tsx`
 - **Prior Session Modified:** `web/src/lib/types.ts`, `web/src/types/dashboard.ts`, `web/src/lib/store.ts`, `web/src/lib/firestoreService.ts`, `web/src/lib/notifications.ts`, `web/src/components/notifications/NotificationItemCard.tsx`, `web/scripts/google-apps-script.js`, `web/src/components/dashboard/hooks/useDashboardNavigation.ts`, `web/src/components/dashboard/layout/DashboardTabContent.tsx`, `web/src/components/Navigation.tsx`, `web/src/components/navigation/DesktopPortalNav.tsx`, `web/src/components/navigation/MobileSlideDrawer.tsx`, `web/src/components/navigation/UserDropdownMenu.tsx`, `web/src/components/navigation/BottomNav.tsx`
 
@@ -47,15 +51,14 @@
 
 ## ⚠️ 3. VERIFICATION & RUNTIME STATUS
 - `cd web && npx tsc --noEmit` -> **Passed (0 errors)**
-- `cd web && npx eslint ...` (all 11 created/modified TypeScript/TSX files) -> **Passed (0 errors, 0 warnings)**
+- `cd web && npx eslint ...` (all created/modified TypeScript/TSX files) -> **Passed (0 errors, 0 warnings)**
 - `cd web && npm run build` -> **Passed (Next.js 16.4.5 Turbopack, 38/38 routes)**
 - `bash scripts/context-check.sh` -> **Passed**
-- `next start -p 3098` smoke test -> **Passed** (`GET /api/members` -> `200`, `GET /api/meetings` unauth -> `401`)
-- Note: Full live Firestore write E2E requires adding `FIREBASE_SERVICE_ACCOUNT_KEY` (or `FIREBASE_CLIENT_EMAIL` + `FIREBASE_PRIVATE_KEY`) to `web/.env.local` and Vercel, and publishing `firestore.rules` in Firebase Console.
+- Production `firebase-admin` + `firestore.rules` + `FIREBASE_SERVICE_ACCOUNT_KEY` + Vercel `rootDirectory: "web"` -> **Deployed & Verified Live** (`ridersbay.vercel.app`)
 
 ---
 
 ## ⚡ 4. IMMEDIATE NEXT STEPS
-- [ ] Generate a Firebase Service Account JSON key in **Firebase Console → Project Settings → Service Accounts** and set `FIREBASE_SERVICE_ACCOUNT_KEY` (or `FIREBASE_CLIENT_EMAIL` + `FIREBASE_PRIVATE_KEY`) in `web/.env.local` and Vercel Environment Variables.
-- [ ] Publish [firestore.rules](file://firestore.rules) in **Firebase Console → Firestore Database → Rules** (or `firebase deploy --only firestore:rules`).
-- [ ] Push to `origin/main` and test creating a meeting on `https://ridersbay.vercel.app/dashboard?tab=meetings`.
+- [x] Generate Firebase Service Account key and set `FIREBASE_SERVICE_ACCOUNT_KEY` in `web/.env.local` and Vercel Environment Variables.
+- [x] Publish [firestore.rules](file://firestore.rules) in Firebase Console (`allow read, write: if false;`).
+- [ ] Verify native mobile/PWA notification on `https://ridersbay.vercel.app/dashboard?tab=meetings` when scheduling and starting a meeting.

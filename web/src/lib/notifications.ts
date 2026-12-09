@@ -125,7 +125,7 @@ export function generateDeckNotifications(
       teamId: sn.teamId,
       teamName: sn.teamId ? TEAMS[sn.teamId]?.name || sn.teamId : undefined,
       timestamp: sn.createdAt || now,
-      priority: sn.kind === 'review_needed' || sn.kind === 'reminder' ? 'high' : 'normal',
+      priority: sn.kind === 'review_needed' || sn.kind === 'reminder' || sn.kind === 'meeting' ? 'high' : 'normal',
       targetUrl: sn.targetUrl || `/dashboard?tab=team_tasks${sn.taskId ? `&taskId=${sn.taskId}` : ''}`,
       read: Boolean(sn.read || readIds.has(sn.id)),
       isPersonalDeck: true,

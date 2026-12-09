@@ -116,6 +116,7 @@ export function dispatchPendingNativeNotifications(list: DeckNotification[]): vo
         notif.type === 'stage_change' ||
         notif.type === 'reminder' ||
         notif.type === 'review_needed' ||
+        notif.type === 'meeting' ||
         notif.priority === 'urgent'
       ) {
         sendNativeNotification(notif.title, {
