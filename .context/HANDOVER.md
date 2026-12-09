@@ -1,12 +1,22 @@
 # 🤝 AGENT HANDOVER DOCUMENT
 > **Living Context for Seamless Agent-to-Agent Session Continuity**  
 > *Project: Riders Bay Smart Scrambler E-Bike | SIEP Season 7.0 (ISIEINDIA)*  
-> *Last Updated:* 2026-12-05 00:58 IST | **Branch:** `main` | **Head:** `e4e16e7` + Tamper-Proof Server Meeting Timing, Host Own Meet Mode & Real Meeting Audit Log
+> *Last Updated:* 2026-12-09 19:20 IST | **Branch:** `main` | **Head:** `d883283` + Server-Side `firebase-admin` Firestore Migration & Strict `firestore.rules` Lockdown
 
 ---
 
 ## 📌 1. WHAT WAS ACCOMPLISHED IN THIS SESSION
-1. **Google Meet Integration, Attendance Tracking (Option A) & Leaderboard (`?tab=meetings`):**
+1. **Diagnosed & Fixed Firestore `permission-denied` Blocking Meeting Creation (2026-12-09):**
+   - **Root Cause:** Live read-only checks against Firestore returned `permission-denied: Missing or insufficient permissions.` across `tasks`, `meetings`, `roster_members`, and `logs`. Next.js API routes had been using the unauthenticated Client Web SDK (`firebase/firestore` with `request.auth == null`), which failed once Test Mode / auth rules blocked unauthenticated client access.
+   - **Server-Side `firebase-admin` Migration ([firebaseAdmin.ts](file://web/src/lib/firebaseAdmin.ts), [firestoreBackend.ts](file://web/src/lib/firestoreBackend.ts), [firestoreService.ts](file://web/src/lib/firestoreService.ts), [notificationStore.ts](file://web/src/lib/notificationStore.ts), [notificationService.ts](file://web/src/lib/notificationService.ts), [taskRouteHelpers.ts](file://web/src/app/api/tasks/taskRouteHelpers.ts)):**
+     - Installed `firebase-admin` in `web/package.json`.
+     - Created `firebaseAdmin.ts` supporting `FIREBASE_SERVICE_ACCOUNT_KEY` (raw JSON or base64) and individual `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` env vars (documented in [web/.env.example](file://web/.env.example)).
+     - Unified all 11 Firestore collections (`tasks`, `logs`, `team_passwords`, `member_passwords`, `member_profiles`, `materials`, `roster_members`, `meetings`, `task_notifications`, `task_activities`, `system_meta`) through `firestoreBackend.ts` (`adminDb` preferred, client `db` fallback only if Admin is unconfigured) and surfaced actionable error diagnostics in `meetings/route.ts` and `tasks/route.ts`.
+   - **Removed Direct Client `onSnapshot` Listeners ([MeetingsTab.tsx](file://web/src/components/dashboard/meetings/MeetingsTab.tsx), [useDashboardData.ts](file://web/src/components/dashboard/hooks/useDashboardData.ts), [useDeckNotificationsSync.ts](file://web/src/components/navigation/useDeckNotificationsSync.ts)):**
+     - Replaced raw browser Firestore `onSnapshot` listeners (which bypassed API redaction and would fail under locked rules) with visibility-aware API polling (`15s` in `MeetingsTab`, existing `10s`/`30s` sync in task/notification hooks) + focus/visibility refresh.
+   - **Strict Security Rules ([firestore.rules](file://firestore.rules)):**
+     - Authored via `firestore-rules-author` subagent: explicit `allow read, write: if false;` lockdown across all 11 collections plus catch-all deny, protecting `member_passwords`, `team_passwords`, `roster_members`, and `meetings.checkInPin` from direct client access.
+2. **Prior Session — Google Meet Integration, Attendance Tracking (Option A) & Leaderboard (`?tab=meetings`):**
    - **Data Model, Persistence & Scoring ([types.ts](file://web/src/lib/types.ts), [store.ts](file://web/src/lib/store.ts), [firestoreService.ts](file://web/src/lib/firestoreService.ts), [meetingStats.ts](file://web/src/lib/meetingStats.ts)):**
      - Added `Meeting`, `MeetingAttendee`, `MeetingStatus`, and `AttendanceStatus` models, plus `'meeting'` notification kind and `'meeting_scheduled'` / `'meeting_completed'` activity event types.
      - Added CRUD persistence in `store.ts` (`getMeetings`, `getMeetingById`, `createMeeting`, `updateMeeting`, `deleteMeeting`) and Firestore (`getFirestoreMeetings`, `saveFirestoreMeeting`, `deleteFirestoreMeeting`).
@@ -28,21 +38,24 @@
 ---
 
 ## 📂 2. MODIFIED / CREATED FILES (THIS SESSION)
-- **Created:** `web/src/lib/meetingStats.ts`, `web/src/app/api/meetings/meetingRouteHelpers.ts`, `web/src/app/api/meetings/route.ts`, `web/src/components/dashboard/meetings/MeetingsTab.tsx`, `web/src/components/dashboard/meetings/MeetingCard.tsx`, `web/src/components/dashboard/meetings/ScheduleMeetingModal.tsx`, `web/src/components/dashboard/meetings/AttendanceLeaderboard.tsx`
-- **Modified:** `web/src/lib/types.ts`, `web/src/types/dashboard.ts`, `web/src/lib/store.ts`, `web/src/lib/firestoreService.ts`, `web/src/lib/notifications.ts`, `web/src/components/notifications/NotificationItemCard.tsx`, `web/scripts/google-apps-script.js`, `web/src/components/dashboard/hooks/useDashboardNavigation.ts`, `web/src/components/dashboard/layout/DashboardTabContent.tsx`, `web/src/components/Navigation.tsx`, `web/src/components/navigation/DesktopPortalNav.tsx`, `web/src/components/navigation/MobileSlideDrawer.tsx`, `web/src/components/navigation/UserDropdownMenu.tsx`, `web/src/components/navigation/BottomNav.tsx`
+- **Created (2026-12-09):** `firestore.rules`, `web/src/lib/firebaseAdmin.ts`, `web/src/lib/firestoreBackend.ts`
+- **Modified (2026-12-09):** `web/package.json`, `web/package-lock.json`, `web/.env.example`, `web/src/lib/firestoreService.ts`, `web/src/lib/notificationStore.ts`, `web/src/lib/notificationService.ts`, `web/src/app/api/tasks/taskRouteHelpers.ts`, `web/src/app/api/meetings/route.ts`, `web/src/app/api/tasks/route.ts`, `web/src/components/dashboard/meetings/MeetingsTab.tsx`, `web/src/components/dashboard/hooks/useDashboardData.ts`, `web/src/components/navigation/useDeckNotificationsSync.ts`
+- **Prior Session Created:** `web/src/lib/meetingStats.ts`, `web/src/app/api/meetings/meetingRouteHelpers.ts`, `web/src/app/api/meetings/route.ts`, `web/src/components/dashboard/meetings/MeetingsTab.tsx`, `web/src/components/dashboard/meetings/MeetingCard.tsx`, `web/src/components/dashboard/meetings/ScheduleMeetingModal.tsx`, `web/src/components/dashboard/meetings/AttendanceLeaderboard.tsx`
+- **Prior Session Modified:** `web/src/lib/types.ts`, `web/src/types/dashboard.ts`, `web/src/lib/store.ts`, `web/src/lib/firestoreService.ts`, `web/src/lib/notifications.ts`, `web/src/components/notifications/NotificationItemCard.tsx`, `web/scripts/google-apps-script.js`, `web/src/components/dashboard/hooks/useDashboardNavigation.ts`, `web/src/components/dashboard/layout/DashboardTabContent.tsx`, `web/src/components/Navigation.tsx`, `web/src/components/navigation/DesktopPortalNav.tsx`, `web/src/components/navigation/MobileSlideDrawer.tsx`, `web/src/components/navigation/UserDropdownMenu.tsx`, `web/src/components/navigation/BottomNav.tsx`
 
 ---
 
 ## ⚠️ 3. VERIFICATION & RUNTIME STATUS
 - `cd web && npx tsc --noEmit` -> **Passed (0 errors)**
-- `cd web && npx eslint ...` (new/modified meetings & navigation files) -> **Passed (0 errors, 0 warnings on MeetingsTab/route/helpers/MeetingCard/ScheduleMeetingModal/AttendanceLeaderboard/meetingStats)**
-- `cd web && npm run build` -> **Passed (Next.js 16.4.5 Turbopack, 38/38 routes including `/api/meetings`)**
-- Live `/api/meetings` E2E verification against `next start -p 3099` -> **Passed** (`401` unauth, `403` Tier 3 POST, `POST` create by Core, `checkInPin` redaction for Tier 3 GET, `JOIN_MEETING`, `400` wrong PIN, `CHECK_IN_PIN` with live PIN -> `present`, `FINALIZE_MEETING`, leaderboard `10 pts`, and `DELETE` cleanup).
-- Live Google Apps Script `createGoogleMeetEvent` + `cancelGoogleMeetEvent` verification -> **Passed** (auto-generated real `meet.google.com` link + Calendar event, then cleanly deleted).
+- `cd web && npx eslint ...` (all 11 created/modified TypeScript/TSX files) -> **Passed (0 errors, 0 warnings)**
+- `cd web && npm run build` -> **Passed (Next.js 16.4.5 Turbopack, 38/38 routes)**
+- `bash scripts/context-check.sh` -> **Passed**
+- `next start -p 3098` smoke test -> **Passed** (`GET /api/members` -> `200`, `GET /api/meetings` unauth -> `401`)
+- Note: Full live Firestore write E2E requires adding `FIREBASE_SERVICE_ACCOUNT_KEY` (or `FIREBASE_CLIENT_EMAIL` + `FIREBASE_PRIVATE_KEY`) to `web/.env.local` and Vercel, and publishing `firestore.rules` in Firebase Console.
 
 ---
 
 ## ⚡ 4. IMMEDIATE NEXT STEPS
-- [x] **One-time Google Apps Script Setup:** Updated `google-apps-script.js` deployed with Calendar Advanced Service enabled and verified generating real `meet.google.com` rooms.
-- [x] **Commit and push `web/`:** Committed and pushed to `origin/main`.
-- [ ] Visually inspect `/dashboard?tab=meetings` on the live deployment across desktop and mobile widths.
+- [ ] Generate a Firebase Service Account JSON key in **Firebase Console → Project Settings → Service Accounts** and set `FIREBASE_SERVICE_ACCOUNT_KEY` (or `FIREBASE_CLIENT_EMAIL` + `FIREBASE_PRIVATE_KEY`) in `web/.env.local` and Vercel Environment Variables.
+- [ ] Publish [firestore.rules](file://firestore.rules) in **Firebase Console → Firestore Database → Rules** (or `firebase deploy --only firestore:rules`).
+- [ ] Push to `origin/main` and test creating a meeting on `https://ridersbay.vercel.app/dashboard?tab=meetings`.

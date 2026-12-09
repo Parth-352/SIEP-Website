@@ -1,5 +1,9 @@
-import { db, isFirebaseConfigured } from './firebase';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import {
+  formatFirestoreError,
+  isFirestoreBackendReady,
+  readDocById,
+  writeDoc,
+} from './firestoreBackend';
 import { getTasks, updateTask } from './store';
 import { getFirestoreMembers, getFirestoreTasks, saveFirestoreTask } from './firestoreService';
 import { ROSTER_MEMBERS, TeamMemberEntry, getMemberDomains } from './members';
@@ -151,17 +155,16 @@ export async function processThreeHourReminders(force = false): Promise<{
   }
   lastLocalSweepAt = now;
 
-  if (!force && isFirebaseConfigured() && db) {
+  if (!force && isFirestoreBackendReady()) {
     try {
-      const metaRef = doc(db, 'system_meta', 'reminder_sweep');
-      const snap = await getDoc(metaRef);
-      const lastSweep = Number(snap.data()?.lastSweepAt || 0);
+      const meta = await readDocById('system_meta', 'reminder_sweep');
+      const lastSweep = Number(meta?.lastSweepAt || 0);
       if (now - lastSweep < SWEEP_THROTTLE_MS) {
         return { checked: 0, reminded: 0, skippedDone: 0 };
       }
-      await setDoc(metaRef, { lastSweepAt: now }, { merge: true });
-    } catch {
-      // Proceed even if metadata doc is unreachable
+      await writeDoc('system_meta', 'reminder_sweep', { lastSweepAt: now }, true);
+    } catch (err) {
+      console.warn('Reminder sweep metadata notice:', formatFirestoreError(err));
     }
   }
 
@@ -181,7 +184,7 @@ export async function processThreeHourReminders(force = false): Promise<{
 
     const updatedTask: Task = { ...task, lastReminderAt: now };
     updateTask(task.id, { lastReminderAt: now });
-    if (isFirebaseConfigured()) await saveFirestoreTask(updatedTask);
+    if (isFirestoreBackendReady()) await saveFirestoreTask(updatedTask);
 
     const res = await dispatchTaskLifecycleNotifications({
       task: updatedTask,

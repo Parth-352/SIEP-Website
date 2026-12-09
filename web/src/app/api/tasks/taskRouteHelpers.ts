@@ -1,5 +1,9 @@
-import { db, isFirebaseConfigured } from '@/lib/firebase';
-import { collection, doc, getDocs, limit, orderBy, query, setDoc } from 'firebase/firestore';
+import {
+  formatFirestoreError,
+  isFirestoreBackendReady,
+  readRecentCollectionDocs,
+  writeDoc,
+} from '@/lib/firestoreBackend';
 import { getFirestoreMembers } from '@/lib/firestoreService';
 import { getMemberByEmail, getMemberDomains, isMemberCore, isMemberLead } from '@/lib/members';
 import { SessionData } from '@/lib/session';
@@ -57,11 +61,11 @@ export async function persistActivityEvent(
   event: Omit<ActivityEvent, 'id' | 'timestamp'>
 ): Promise<ActivityEvent[]> {
   const created = recordActivity(event);
-  if (isFirebaseConfigured() && db) {
+  if (isFirestoreBackendReady()) {
     try {
-      await setDoc(doc(db, 'task_activities', created.id), created);
+      await writeDoc('task_activities', created.id, { ...created }, false);
     } catch (err) {
-      console.warn('Firestore activity sync notice:', err);
+      console.warn('Firestore activity sync notice:', formatFirestoreError(err));
     }
   }
   return getSyncedActivities(40);
@@ -71,20 +75,15 @@ export async function getSyncedActivities(maxCount = 40): Promise<ActivityEvent[
   const map = new Map<string, ActivityEvent>();
   getActivities(maxCount).forEach((a) => map.set(a.id, a));
 
-  if (isFirebaseConfigured() && db) {
+  if (isFirestoreBackendReady()) {
     try {
-      const q = query(
-        collection(db, 'task_activities'),
-        orderBy('timestamp', 'desc'),
-        limit(maxCount)
-      );
-      const snap = await getDocs(q);
-      snap.forEach((d) => {
-        const data = d.data() as ActivityEvent;
+      const docs = await readRecentCollectionDocs('task_activities', 'timestamp', maxCount);
+      docs?.forEach((d) => {
+        const data = d.data as unknown as ActivityEvent;
         map.set(d.id, { ...data, id: d.id });
       });
     } catch (err) {
-      console.warn('Firestore getSyncedActivities notice:', err);
+      console.warn('Firestore getSyncedActivities notice:', formatFirestoreError(err));
     }
   }
 

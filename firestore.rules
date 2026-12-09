@@ -1,0 +1,274 @@
+rules_version = '2';
+
+// =============================================================================
+// RIDERS BAY / SIEP WEBSITE — CLOUD FIRESTORE SECURITY RULES
+// =============================================================================
+//
+// ARCHITECTURE: SERVER-ONLY FIREBASE ADMIN SDK (ZERO DIRECT CLIENT ACCESS)
+// -----------------------------------------------------------------------------
+// 1. All application reads and writes are executed server-side inside Next.js 16
+//    App Router API Route Handlers (`/web/src/app/api/**`) using the Firebase
+//    Admin SDK (`firebase-admin/firestore` via `web/src/lib/firebaseAdmin.ts`),
+//    which authenticates via service account credentials and bypasses client
+//    Firestore Security Rules by design.
+// 2. User authentication uses custom member/squad PINs and HMAC-signed HTTP-only
+//    session cookies (`siep_session`) verified in Next.js API routes — NOT
+//    Firebase Auth client sessions (`request.auth` is always null in browsers).
+// 3. All direct browser `onSnapshot` listeners have been removed.
+// 4. Sensitive collections (`member_passwords`, `team_passwords`,
+//    `roster_members`, `meetings` with `checkInPin`, `member_profiles`, and
+//    `task_notifications`) MUST NEVER be exposed to the Firebase Client SDK.
+//
+// SECURITY POSTURE:
+//   Fail-closed lockdown: ALL direct client SDK reads and writes are explicitly
+//   denied across every known collection and via the root catch-all rule.
+//
+// =============================================================================
+// Assumed Data Model (Managed Server-Side via firebase-admin)
+// =============================================================================
+//
+// Collection: tasks
+// Document ID: {taskId} (string)
+// Fields:
+//   - title: string (required)
+//   - description: string (optional, default '')
+//   - teamId: string (required, TeamId enum)
+//   - assignedMembers: list<string> (required)
+//   - status: string (required, 'todo' | 'in_progress' | 'review' | 'done')
+//   - priority: string (required, 'low' | 'medium' | 'high' | 'urgent')
+//   - dueDate: string | null (optional)
+//   - createdAt: number (required, epoch ms, immutable)
+//   - updatedAt: number (required, epoch ms)
+//   - subtasks: list<map> (optional)
+//   - comments: list<map> (optional)
+//   - estimatedHours: number (optional)
+//   - actualHours: number (optional)
+//   - isBlocked: bool (optional)
+//   - blockerReason: string (optional)
+//   - createdBy: string | null (optional)
+//   - createdByEmail: string | null (optional)
+//   - assignedAt: number (optional, epoch ms)
+//   - lastReminderAt: number | null (optional, epoch ms)
+//   - lastNotifiedStatus: string | null (optional, TaskStatus)
+//
+// Collection: logs
+// Document ID: {logId} (string)
+// Fields:
+//   - stepNumber: number (required)
+//   - stepTitle: string (required)
+//   - phase: string (required)
+//   - teamId: string (required, TeamId enum)
+//   - teamName: string (required)
+//   - authorName: string (required)
+//   - date: string (required, YYYY-MM-DD)
+//   - workTime: string (required)
+//   - membersPresent: list<string> (required)
+//   - hoursSpent: number (required)
+//   - description: string (required)
+//   - achievements: string (optional)
+//   - blockers: string | null (optional)
+//   - videoUrl: string | null (optional)
+//   - driveFileId: string | null (optional)
+//   - videoSource: string | null (optional, 'drive' | 'youtube' | 'direct' | 'local')
+//   - createdAt: number (required, epoch ms, immutable)
+//   - updatedAt: number | null (optional, epoch ms)
+//
+// Collection: team_passwords [SENSITIVE CREDENTIALS]
+// Document ID: {teamId} (string)
+// Fields:
+//   - teamId: string (required)
+//   - password: string (required, squad PIN/password)
+//   - updatedAt: number (required, epoch ms)
+//
+// Collection: member_passwords [SENSITIVE CREDENTIALS]
+// Document ID: {sanitizedEmail} (string, lowercase email non-alnum -> '_')
+// Fields:
+//   - email: string (required, lowercase)
+//   - password: string (required, member PIN/password)
+//   - updatedAt: number (required, epoch ms)
+//
+// Collection: member_profiles [CONTAINS PII]
+// Document ID: {sanitizedEmail} (string, lowercase email non-alnum -> '_')
+// Fields:
+//   - email: string (required, lowercase)
+//   - displayName: string (required)
+//   - photoUrl: string (optional)
+//   - bio: string (optional)
+//   - updatedAt: number (required, epoch ms)
+//
+// Collection: materials
+// Document ID: {materialId} (string)
+// Fields:
+//   - title: string (required)
+//   - description: string (optional)
+//   - category: string (required, 'research' | 'specs' | 'reports' | 'datasheets' | 'cad' | 'other')
+//   - teamId: string (required, TeamId enum)
+//   - teamName: string (required)
+//   - authorEmail: string (required, PII)
+//   - authorName: string (required)
+//   - fileName: string (required)
+//   - fileSize: number (optional)
+//   - mimeType: string (optional)
+//   - fileUrl: string (required)
+//   - driveFileId: string (optional)
+//   - tags: list<string> (optional)
+//   - createdAt: number (required, epoch ms, immutable)
+//   - updatedAt: number (optional, epoch ms)
+//
+// Collection: roster_members [SENSITIVE CREDENTIALS & PII]
+// Document ID: {memberId} (string)
+// Fields:
+//   - name: string (required)
+//   - role: string (required)
+//   - domains: list<string> (required, TeamId[])
+//   - leadDomains: list<string> (optional, TeamId[])
+//   - teamId: string (required, TeamId)
+//   - secondaryTeams: list<string> (optional, TeamId[])
+//   - isLead: bool (required)
+//   - isCore: bool (required)
+//   - tier: number (required, 1 | 2 | 3)
+//   - email: string (required, lowercase, PII)
+//   - photoUrl: string (optional)
+//   - password: string (optional, sensitive member credential)
+//   - joinedDate: string (required)
+//   - status: string (required)
+//   - updatedAt: number (required, epoch ms)
+//
+// Collection: meetings [SENSITIVE checkInPin & ATTENDEE PII]
+// Document ID: {meetingId} (string)
+// Fields:
+//   - title: string (required)
+//   - agenda: string (optional)
+//   - squadIds: list<string> (required, TeamId[])
+//   - isAllTeam: bool (required)
+//   - scheduledStart: number (required, epoch ms)
+//   - scheduledEnd: number | null (optional, epoch ms)
+//   - durationMinutes: number (required)
+//   - actualStart: number | null (optional, epoch ms)
+//   - actualEnd: number | null (optional, epoch ms)
+//   - actualDurationMs: number | null (optional)
+//   - startedBy: string | null (optional)
+//   - endedBy: string | null (optional)
+//   - meetUrl: string (required)
+//   - calendarEventId: string | null (optional)
+//   - calendarHtmlLink: string | null (optional)
+//   - meetSource: string (optional, 'apps_script_calendar' | 'manual_link')
+//   - checkInPin: string (required, SENSITIVE attendance PIN)
+//   - pinActive: bool (required)
+//   - status: string (required, 'scheduled' | 'live' | 'completed' | 'cancelled')
+//   - attendees: list<map> (required, contains member email/attendance PII)
+//   - createdBy: string (required)
+//   - createdByEmail: string (required, PII)
+//   - createdAt: number (required, epoch ms, immutable)
+//   - updatedAt: number (required, epoch ms)
+//
+// Collection: task_notifications [CONTAINS PII]
+// Document ID: {notificationId} (string)
+// Fields:
+//   - id: string (required)
+//   - recipientEmail: string (required, lowercase, PII)
+//   - recipientName: string (required)
+//   - title: string (required)
+//   - message: string (required)
+//   - taskId: string (optional)
+//   - kind: string (optional, 'assignment' | 'stage_change' | 'reminder' | 'review_needed' | 'meeting')
+//   - taskStatus: string (optional, TaskStatus)
+//   - teamId: string (optional, TeamId)
+//   - targetUrl: string (optional)
+//   - createdAt: number (required, epoch ms, immutable)
+//   - read: bool (required)
+//
+// Collection: task_activities
+// Document ID: {activityId} (string)
+// Fields:
+//   - id: string (required)
+//   - type: string (required, ActivityEvent['type'])
+//   - memberName: string (required)
+//   - teamId: string (required, TeamId)
+//   - title: string (required)
+//   - taskId: string (optional)
+//   - detail: string (optional)
+//   - timestamp: number (required, epoch ms, immutable)
+//
+// Collection: system_meta [INTERNAL SERVER STATE]
+// Document ID: {metaKey} (string, e.g. 'reminder_sweep')
+// Fields:
+//   - lastSweepAt: number (required, epoch ms)
+//
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Explicit Collection Lockdowns (Server-Only Access via firebase-admin)
+    // -------------------------------------------------------------------------
+
+    // Sprint tasks and task metadata: accessed solely via /api/tasks & cron/notifications.
+    match /tasks/{taskId} {
+      allow read, write: if false;
+    }
+
+    // Engineering work logs: accessed solely via /api/logs.
+    match /logs/{logId} {
+      allow read, write: if false;
+    }
+
+    // Squad PIN credentials: strictly server-only via /api/passwords & auth routes.
+    match /team_passwords/{teamId} {
+      allow read, write: if false;
+    }
+
+    // Individual member PIN credentials: strictly server-only via /api/passwords,
+    // /api/change-password, /api/forgot-password, /api/roles, and login routes.
+    match /member_passwords/{memberKey} {
+      allow read, write: if false;
+    }
+
+    // Member profile PII (email, displayName, photoUrl, bio): accessed via /api/profile,
+    // /api/members, and /api/roles.
+    match /member_profiles/{memberKey} {
+      allow read, write: if false;
+    }
+
+    // Research materials metadata: accessed solely via /api/materials.
+    match /materials/{materialId} {
+      allow read, write: if false;
+    }
+
+    // Team roster & credentials (contains member emails and passwords): strictly
+    // server-only via /api/members, /api/roles, /api/passwords, and helpers.
+    match /roster_members/{memberId} {
+      allow read, write: if false;
+    }
+
+    // Squad & all-team meetings (contains sensitive `checkInPin` & attendee PII):
+    // strictly server-only via /api/meetings/**.
+    match /meetings/{meetingId} {
+      allow read, write: if false;
+    }
+
+    // In-app task & meeting notifications (contains recipientEmail PII): accessed
+    // solely via /api/notifications and server-side notificationService.
+    match /task_notifications/{notificationId} {
+      allow read, write: if false;
+    }
+
+    // Task & engineering activity feed: accessed solely via /api/tasks helpers.
+    match /task_activities/{activityId} {
+      allow read, write: if false;
+    }
+
+    // Internal server state (e.g., reminder_sweep timestamps): strictly server-only.
+    match /system_meta/{metaKey} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Default Deny Catch-All (Blocks all other collections & subcollections)
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,9 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from '@/lib/firebase';
-import { normalizeTask } from '@/lib/taskMatching';
 import {
   dispatchPendingNativeNotifications,
   generateDeckNotifications,
@@ -95,44 +92,6 @@ export function useDeckNotificationsSync(user: UserProfile | null) {
       clearInterval(reminderTick);
     };
   }, [user, fetchDeckData, recomputeNotifications]);
-
-  // Real-time Firestore listeners for immediate cross-device notification alerts
-  useEffect(() => {
-    if (!user?.email || !isFirebaseConfigured() || !db) return;
-
-    const unsubTasks = onSnapshot(
-      collection(db, 'tasks'),
-      (snap) => {
-        const liveTasks = snap.docs.map((d) => normalizeTask({ ...d.data(), id: d.id }));
-        deckTasksRef.current = liveTasks;
-        setDeckTasks(liveTasks);
-        recomputeNotifications();
-      },
-      () => {}
-    );
-
-    const notifQuery = query(
-      collection(db, 'task_notifications'),
-      where('recipientEmail', '==', user.email.trim().toLowerCase())
-    );
-    const unsubNotifs = onSnapshot(
-      notifQuery,
-      (snap) => {
-        const liveNotifs = snap.docs
-          .map((d) => ({ ...(d.data() as InAppNotification), id: d.id }))
-          .sort((a, b) => b.createdAt - a.createdAt);
-        serverNotifsRef.current = liveNotifs;
-        setServerNotifications(liveNotifs);
-        recomputeNotifications();
-      },
-      () => {}
-    );
-
-    return () => {
-      unsubTasks();
-      unsubNotifs();
-    };
-  }, [user, recomputeNotifications]);
 
   return {
     deckTasks,

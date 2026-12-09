@@ -3,7 +3,7 @@ import {
   deleteFirestoreMeeting,
   saveFirestoreMeeting,
 } from '@/lib/firestoreService';
-import { isFirebaseConfigured } from '@/lib/firebase';
+import { getPersistenceDiagnosticsHint, isFirestoreBackendReady } from '@/lib/firestoreBackend';
 import {
   computeAttendanceLeaderboard,
   computeSquadAttendanceSummaries,
@@ -269,12 +269,15 @@ export async function POST(request: NextRequest) {
 
     createMeeting(newMeeting);
 
-    if (isFirebaseConfigured()) {
+    if (isFirestoreBackendReady()) {
       const saved = await saveFirestoreMeeting(newMeeting);
       if (!saved) {
         deleteMeeting(newMeeting.id);
         return NextResponse.json(
-          { success: false, error: 'Failed to persist meeting to Firestore.' },
+          {
+            success: false,
+            error: `Failed to persist meeting to Firestore. ${getPersistenceDiagnosticsHint()}`,
+          },
           { status: 500 }
         );
       }
@@ -571,11 +574,14 @@ export async function PATCH(request: NextRequest) {
       createMeeting(updatedMeeting);
     }
 
-    if (isFirebaseConfigured()) {
+    if (isFirestoreBackendReady()) {
       const saved = await saveFirestoreMeeting(updatedMeeting);
       if (!saved) {
         return NextResponse.json(
-          { success: false, error: 'Failed to update meeting in Firestore.' },
+          {
+            success: false,
+            error: `Failed to update meeting in Firestore. ${getPersistenceDiagnosticsHint()}`,
+          },
           { status: 500 }
         );
       }
@@ -629,7 +635,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     deleteMeeting(id);
-    if (isFirebaseConfigured()) {
+    if (isFirestoreBackendReady()) {
       await deleteFirestoreMeeting(id);
     }
 

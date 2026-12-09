@@ -1,8 +1,6 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from '@/lib/firebase';
 import { Meeting, TeamId, UserProfile } from '@/lib/types';
 import { TeamMemberEntry, ROSTER_MEMBERS, getMemberLeadDomains } from '@/lib/members';
 import {
@@ -70,15 +68,24 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
   }, [fetchMeetings]);
 
   useEffect(() => {
-    if (!isFirebaseConfigured() || !db) return;
-    const unsubscribe = onSnapshot(
-      collection(db, 'meetings'),
-      () => {
+    const handleRefresh = () => {
+      if (document.visibilityState === 'visible') {
         void fetchMeetings();
-      },
-      () => {}
-    );
-    return () => unsubscribe();
+      }
+    };
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        void fetchMeetings();
+      }
+    }, 15000);
+
+    window.addEventListener('focus', handleRefresh);
+    document.addEventListener('visibilitychange', handleRefresh);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', handleRefresh);
+      document.removeEventListener('visibilitychange', handleRefresh);
+    };
   }, [fetchMeetings]);
 
   const cleanEmail = (user.email || '').trim().toLowerCase();

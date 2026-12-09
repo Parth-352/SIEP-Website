@@ -1,24 +1,21 @@
 import { InAppNotification } from './types';
 import { addNotification, getNotifications, markNotificationRead } from './store';
-import { db, isFirebaseConfigured } from './firebase';
 import {
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  query,
-  setDoc,
-  where,
-} from 'firebase/firestore';
+  deleteDocById,
+  formatFirestoreError,
+  isFirestoreBackendReady,
+  queryCollectionByField,
+  writeDoc,
+} from './firestoreBackend';
 
 export async function clearTaskNotifications(taskId: string): Promise<void> {
-  if (!taskId || !isFirebaseConfigured() || !db) return;
+  if (!taskId || !isFirestoreBackendReady()) return;
   try {
-    const q = query(collection(db, 'task_notifications'), where('taskId', '==', taskId));
-    const snap = await getDocs(q);
-    await Promise.allSettled(snap.docs.map((d) => deleteDoc(doc(db!, 'task_notifications', d.id))));
+    const docs = await queryCollectionByField('task_notifications', 'taskId', taskId);
+    if (!docs) return;
+    await Promise.allSettled(docs.map((d) => deleteDocById('task_notifications', d.id)));
   } catch (err) {
-    console.warn('Clear task notifications notice:', err);
+    console.warn('Clear task notifications notice:', formatFirestoreError(err));
   }
 }
 
@@ -26,14 +23,19 @@ export async function persistNotification(
   notif: Omit<InAppNotification, 'id' | 'createdAt' | 'read'>
 ): Promise<InAppNotification> {
   const created = addNotification(notif);
-  if (isFirebaseConfigured() && db) {
+  if (isFirestoreBackendReady()) {
     try {
-      await setDoc(doc(db, 'task_notifications', created.id), {
-        ...created,
-        recipientEmail: created.recipientEmail.toLowerCase().trim(),
-      });
+      await writeDoc(
+        'task_notifications',
+        created.id,
+        {
+          ...created,
+          recipientEmail: created.recipientEmail.toLowerCase().trim(),
+        },
+        false
+      );
     } catch (err) {
-      console.warn('Firestore notification save notice:', err);
+      console.warn('Firestore notification save notice:', formatFirestoreError(err));
     }
   }
   return created;
@@ -45,19 +47,15 @@ export async function getFirestoreUserNotifications(email: string): Promise<InAp
 
   getNotifications(cleanEmail).forEach((n) => map.set(n.id, n));
 
-  if (isFirebaseConfigured() && db && cleanEmail) {
+  if (isFirestoreBackendReady() && cleanEmail) {
     try {
-      const q = query(
-        collection(db, 'task_notifications'),
-        where('recipientEmail', '==', cleanEmail)
-      );
-      const snap = await getDocs(q);
-      snap.forEach((d) => {
-        const data = d.data() as InAppNotification;
+      const docs = await queryCollectionByField('task_notifications', 'recipientEmail', cleanEmail);
+      docs?.forEach((d) => {
+        const data = d.data as unknown as InAppNotification;
         map.set(d.id, { ...data, id: d.id });
       });
     } catch (err) {
-      console.warn('Firestore notification fetch notice:', err);
+      console.warn('Firestore notification fetch notice:', formatFirestoreError(err));
     }
   }
 
@@ -70,8 +68,8 @@ export async function markUserNotificationRead(
 ): Promise<void> {
   if (notifId) {
     markNotificationRead(notifId);
-    if (isFirebaseConfigured() && db) {
-      await setDoc(doc(db, 'task_notifications', notifId), { read: true }, { merge: true }).catch(() => {});
+    if (isFirestoreBackendReady()) {
+      await writeDoc('task_notifications', notifId, { read: true }, true).catch(() => {});
     }
     return;
   }
@@ -82,8 +80,8 @@ export async function markUserNotificationRead(
       .filter((n) => !n.read)
       .map(async (n) => {
         markNotificationRead(n.id);
-        if (isFirebaseConfigured() && db) {
-          await setDoc(doc(db, 'task_notifications', n.id), { read: true }, { merge: true });
+        if (isFirestoreBackendReady()) {
+          await writeDoc('task_notifications', n.id, { read: true }, true);
         }
       })
   );

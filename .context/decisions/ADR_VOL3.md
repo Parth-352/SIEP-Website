@@ -113,3 +113,13 @@
   1. **WebGL Export & Offline Draco:** Exported Draco-compressed `web/public/siep_scrambler_twin.glb` (`1.58 MB`) alongside local Draco decoders (`web/public/draco/`) and Chapter `00` fallback posters (`web/public/images/hero-poster-{desktop,mobile}.png`).
   2. **Deterministic Native Scroll Architecture:** Replaced legacy `/` scene with `web/src/components/home/` implementing one persistent R3F `<Canvas>`, native `useScrollConductor.ts` (zero Lenis/GSAP), 7 weighted chapters (`00..06`) driving camera poses + mechanical reveals (`tank_cowl`, `body_lift`, hinged `battery_lid`, `battery_inner`, `scatter_shield`, `cable_cover_r`, `brake_out_r`, UV chain scroll), and offline `<Lightformer>` studio lighting (zero blue tint).
   3. **Rulebook & UX Guards:** Preserved `/home-test` and `/bike`, accessible mirrored hotspot controls (`>=44px`), Day/Night Bay switcher, Free Orbit toggle, WebGL fallback poster, and reachable semantic footer.
+
+---
+
+## 🔐 ADR-038: Server-Side `firebase-admin` Persistence & Fail-Closed `firestore.rules` Lockdown
+- **Date:** 2026-12-09 | **Status:** Accepted & Implemented
+- **Context:** Next.js API routes previously accessed Firestore through the browser client SDK (`firebase/firestore`) with `request.auth == null`. Once Firestore security rules expired or blocked unauthenticated access (`permission-denied`), meeting/task persistence failed and raw client `onSnapshot` rules could not safely protect `member_passwords`, `team_passwords`, or `meetings.checkInPin`.
+- **Decisions:**
+  1. **Admin SDK Backend (`web/src/lib/firebaseAdmin.ts`, `web/src/lib/firestoreBackend.ts`):** Added `firebase-admin` initialized via `FIREBASE_SERVICE_ACCOUNT_KEY` (or `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY`) and routed all server Firestore collections (`firestoreService.ts`, `notificationStore.ts`, `notificationService.ts`, `taskRouteHelpers.ts`) through it.
+  2. **Fail-Closed Rules (`firestore.rules`):** Denied all direct browser reads/writes (`allow read, write: if false;`) across all 11 collections plus catch-all.
+  3. **API Sync Replacement:** Removed direct client `onSnapshot` listeners in `MeetingsTab.tsx`, `useDashboardData.ts`, and `useDeckNotificationsSync.ts` in favor of visibility-aware API polling and focus/visibility event refreshes.

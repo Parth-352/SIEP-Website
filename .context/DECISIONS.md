@@ -3,7 +3,7 @@
 > *Project: Riders Bay Smart Scrambler E-Bike | SIEP Season 7.0 (ISIEINDIA)*  
 > *All detailed ADR entries are sharded into 3 volumes strictly below 300 lines each.*  
 > *Companion Documents:* [.context/INDEX.md](file://.context/INDEX.md) | [.context/CODEBASE_MAP.md](file://.context/CODEBASE_MAP.md) | [.context/HANDOVER.md](file://.context/HANDOVER.md)  
-> *Last Synced:* 2026-12-04 23:48 IST (Google Meet & Attendance Scoreboard Integration)
+> *Last Synced:* 2026-12-09 19:20 IST (Server-Side `firebase-admin` Migration & Firestore Lockdown)
 
 ---
 
@@ -13,11 +13,11 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **Volume 1** | **ADR-001 to ADR-015** | Next.js 16/React 19/Tailwind v4, PIN Auth, 3D Asset Pipeline, PWA Dock, Mobile UI, Hierarchy Gates | ~215 | [ADR_VOL1.md](file://.context/decisions/ADR_VOL1.md) |
 | **Volume 2** | **ADR-016 to ADR-024** | Slide-Over Burger Drawer, Desktop Portal 5 Mockups, Materials Drive Hub, Roles Console, Hierarchy Lockdown | ~140 | [ADR_VOL2.md](file://.context/decisions/ADR_VOL2.md) |
-| **Volume 3** | **ADR-025 to ADR-034** | Gemini Batch Materials, Rulebook AI Copilot, SPA Event Bus, Bike Staging, Round 3 & 4 Modular Bifurcations | ~120 | [ADR_VOL3.md](file://.context/decisions/ADR_VOL3.md) |
+| **Volume 3** | **ADR-025 to ADR-038** | Gemini Batch Materials, Rulebook AI Copilot, SPA Event Bus, Bike Staging, Round 3 & 4 Modular Bifurcations, Admin SDK Firestore Lockdown | ~135 | [ADR_VOL3.md](file://.context/decisions/ADR_VOL3.md) |
 
 ---
 
-## 📑 MASTER ADR CATALOG (001 - 034)
+## 📑 MASTER ADR CATALOG (001 - 038)
 
 | ADR | Title | Date | Status | Volume |
 | :--- | :--- | :--- | :--- | :--- |
@@ -58,3 +58,4 @@
 | **ADR-035** | Persistent 3D Scrambler Scroll World (`/`) & Blender Look-Dev Twin Pipeline | 2026-12-02 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-035) |
 | **ADR-036** | Mobile App & Website Portal Stage, Logic, Navigation & Design Unification | 2026-12-03 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-036) |
 | **ADR-037** | Google Meet Scheduling via Calendar Advanced Service, Option A PIN Attendance & Scoreboard | 2026-12-04 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-037) |
+| **ADR-038** | Server-Side `firebase-admin` Persistence & Fail-Closed `firestore.rules` Lockdown | 2026-12-09 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-038) |

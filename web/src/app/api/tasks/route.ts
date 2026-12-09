@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getTasks, createTask, updateTask, deleteTask } from '@/lib/store';
 import { getFirestoreTasks, saveFirestoreTask, deleteFirestoreTask } from '@/lib/firestoreService';
-import { isFirebaseConfigured } from '@/lib/firebase';
+import { getPersistenceDiagnosticsHint, isFirestoreBackendReady } from '@/lib/firestoreBackend';
 import { TeamId, TaskStatus, TaskPriority, Task } from '@/lib/types';
 import { SESSION_COOKIE_NAME, decodeSession } from '@/lib/session';
 import { normalizeTask } from '@/lib/taskMatching';
@@ -113,12 +113,15 @@ export async function POST(request: NextRequest) {
       lastNotifiedStatus: initialStatus,
     });
 
-    if (isFirebaseConfigured()) {
+    if (isFirestoreBackendReady()) {
       const saved = await saveFirestoreTask(task);
       if (!saved) {
         deleteTask(task.id);
         return NextResponse.json(
-          { success: false, error: 'Failed to sync new task to cloud database. Please try again.' },
+          {
+            success: false,
+            error: `Failed to sync new task to cloud database. ${getPersistenceDiagnosticsHint()}`,
+          },
           { status: 500 }
         );
       }
@@ -224,10 +227,16 @@ export async function PATCH(request: NextRequest) {
       updated = { ...normalized, ...patchUpdates, updatedAt: now };
     }
 
-    if (isFirebaseConfigured()) {
+    if (isFirestoreBackendReady()) {
       const saved = await saveFirestoreTask(updated);
       if (!saved) {
-        return NextResponse.json({ success: false, error: 'Failed to sync task update to cloud database.' }, { status: 500 });
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Failed to sync task update to cloud database. ${getPersistenceDiagnosticsHint()}`,
+          },
+          { status: 500 }
+        );
       }
     }
 
@@ -287,7 +296,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     deleteTask(id);
-    if (isFirebaseConfigured()) {
+    if (isFirestoreBackendReady()) {
       await deleteFirestoreTask(id);
     }
     await clearTaskNotifications(id);

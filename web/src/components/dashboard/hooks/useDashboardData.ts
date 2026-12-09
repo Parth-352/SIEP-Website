@@ -1,10 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
-import { db, isFirebaseConfigured } from '@/lib/firebase';
-import { normalizeTask } from '@/lib/taskMatching';
-import { Task, WorkLog, ActivityEvent, TeamId, TaskStatus, TaskPriority, UserProfile } from '@/lib/types';
+import { Task, WorkLog, ActivityEvent, UserProfile } from '@/lib/types';
 import { TASKS_STORAGE_KEY } from '@/constants/dashboard';
 import { MemberCredential } from '@/types/dashboard';
 import {
@@ -136,36 +133,7 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
     return () => clearTimeout(initTimer);
   }, [user, loadDashboardData]);
 
-  // Real-time Firestore task listener so task additions/stage changes reflect instantly on all devices
-  useEffect(() => {
-    if (!user || !isFirebaseConfigured() || !db) return;
-    const unsubscribe = onSnapshot(
-      collection(db, 'tasks'),
-      (snapshot) => {
-        const liveTasks: Task[] = snapshot.docs
-          .map((d) => {
-            const data = d.data();
-            return normalizeTask({
-              ...data,
-              id: d.id,
-              teamId: (data.teamId || 'core') as TeamId,
-              status: (data.status || 'todo') as TaskStatus,
-              priority: (data.priority || 'medium') as TaskPriority,
-            });
-          })
-          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-        hasFreshTasksRef.current = true;
-        persistTasksLocal(liveTasks);
-        cacheOfflineTasks(liveTasks);
-      },
-      (err) => {
-        console.warn('Realtime Firestore tasks listener notice:', err);
-      }
-    );
-    return () => unsubscribe();
-  }, [user, persistTasksLocal]);
-
-  // 10s Live Sync Fallback + Outbox Queue Monitoring
+  // 10s Live Sync + Outbox Queue Monitoring (replaces direct client Firestore listener)
   useEffect(() => {
     const checkQueue = async () => {
       try {
