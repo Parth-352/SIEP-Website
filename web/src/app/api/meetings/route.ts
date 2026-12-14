@@ -20,6 +20,11 @@ import {
   updateMeeting,
 } from '@/lib/store';
 import { AttendanceStatus, Meeting, MeetingAttendee, TeamId } from '@/lib/types';
+import {
+  cancelGoogleCalendarEventWithUserOAuth,
+  createGoogleMeetWithUserOAuth,
+} from '@/lib/googleOAuth';
+import { archiveNotionMeetingPage, syncMeetingToNotion } from '@/lib/notionSync';
 import { persistActivityEvent } from '@/app/api/tasks/taskRouteHelpers';
 import {
   NO_STORE_HEADERS,
@@ -176,6 +181,7 @@ export async function POST(request: NextRequest) {
       : [authority.leadDomains[0] || session.teamId || 'core'];
     const memberIds: string[] | undefined = Array.isArray(body.memberIds) ? body.memberIds : undefined;
     const manualMeetUrl = body.manualMeetUrl ? normalizeGoogleMeetUrl(String(body.manualMeetUrl)) : null;
+    const requestedMeetMode = String(body.meetMode || '').trim();
     const customPinRaw = String(body.customCheckInPin || '').trim();
     const checkInPin = /^\d{4}$/.test(customPinRaw) ? customPinRaw : generateCheckInPin();
 
@@ -212,35 +218,67 @@ export async function POST(request: NextRequest) {
     }
 
     let meetUrl = manualMeetUrl || '';
-    let calendarEventId: string | undefined;
-    let calendarHtmlLink: string | undefined;
-    let meetSource: Meeting['meetSource'] = 'manual_link';
+    let calendarEventId: string | undefined = body.calendarEventId ? String(body.calendarEventId) : undefined;
+    let calendarHtmlLink: string | undefined = body.calendarHtmlLink ? String(body.calendarHtmlLink) : undefined;
+    let hostGoogleEmail: string | undefined = body.hostGoogleEmail ? String(body.hostGoogleEmail) : undefined;
+    let meetSource: Meeting['meetSource'] =
+      body.meetSource === 'google_oauth' || body.meetSource === 'apps_script_calendar'
+        ? body.meetSource
+        : 'manual_link';
 
     if (!meetUrl) {
-      const provisioned = await provisionMeetViaAppsScript({
-        title,
-        agenda,
-        scheduledStart,
-        scheduledEnd: calendarPlaceholderEnd,
-        attendeeEmails: attendees.map((a) => a.email),
-      });
+      if (requestedMeetMode === 'google_oauth') {
+        const oauthProvisioned = await createGoogleMeetWithUserOAuth(session.email, {
+          title,
+          agenda,
+          scheduledStart,
+          scheduledEnd: calendarPlaceholderEnd,
+          attendeeEmails: attendees.map((a) => a.email),
+        });
 
-      if (!provisioned.success || !provisioned.meetUrl) {
-        return NextResponse.json(
-          {
-            success: false,
-            needsManualFallback: true,
-            needsCalendarService: Boolean(provisioned.needsCalendarService),
-            error: provisioned.error || 'Could not auto-generate a Google Meet link.',
-          },
-          { status: 502 }
-        );
+        if (!oauthProvisioned.success || !oauthProvisioned.meetUrl) {
+          return NextResponse.json(
+            {
+              success: false,
+              needsReconnect: Boolean(oauthProvisioned.needsReconnect),
+              needsManualFallback: true,
+              error: oauthProvisioned.error || 'Could not create Google Meet with your connected Google account.',
+            },
+            { status: oauthProvisioned.needsReconnect ? 400 : 502 }
+          );
+        }
+
+        meetUrl = oauthProvisioned.meetUrl;
+        calendarEventId = oauthProvisioned.calendarEventId;
+        calendarHtmlLink = oauthProvisioned.htmlLink;
+        hostGoogleEmail = oauthProvisioned.hostGoogleEmail;
+        meetSource = 'google_oauth';
+      } else {
+        const provisioned = await provisionMeetViaAppsScript({
+          title,
+          agenda,
+          scheduledStart,
+          scheduledEnd: calendarPlaceholderEnd,
+          attendeeEmails: attendees.map((a) => a.email),
+        });
+
+        if (!provisioned.success || !provisioned.meetUrl) {
+          return NextResponse.json(
+            {
+              success: false,
+              needsManualFallback: true,
+              needsCalendarService: Boolean(provisioned.needsCalendarService),
+              error: provisioned.error || 'Could not auto-generate a Google Meet link.',
+            },
+            { status: 502 }
+          );
+        }
+
+        meetUrl = provisioned.meetUrl;
+        calendarEventId = provisioned.calendarEventId;
+        calendarHtmlLink = provisioned.htmlLink;
+        meetSource = 'apps_script_calendar';
       }
-
-      meetUrl = provisioned.meetUrl;
-      calendarEventId = provisioned.calendarEventId;
-      calendarHtmlLink = provisioned.htmlLink;
-      meetSource = 'apps_script_calendar';
     }
 
     const hostName = session.name || session.email || 'Leadership';
@@ -257,6 +295,7 @@ export async function POST(request: NextRequest) {
       calendarEventId,
       calendarHtmlLink,
       meetSource,
+      hostGoogleEmail,
       checkInPin,
       pinActive: true,
       status: startNow ? 'live' : 'scheduled',
@@ -266,6 +305,11 @@ export async function POST(request: NextRequest) {
       createdAt: now,
       updatedAt: now,
     };
+
+    const notionPageId = await syncMeetingToNotion(newMeeting);
+    if (notionPageId) {
+      newMeeting.notionPageId = notionPageId;
+    }
 
     createMeeting(newMeeting);
 
@@ -539,16 +583,20 @@ export async function PATCH(request: NextRequest) {
           );
         }
         updatedFields = { status: 'cancelled', pinActive: false, endedBy: actorName };
-        const gasUrl = process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL?.trim();
-        if (gasUrl && existing.calendarEventId) {
-          void fetch(gasUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({
-              action: 'cancelGoogleMeetEvent',
-              calendarEventId: existing.calendarEventId,
-            }),
-          }).catch(() => {});
+        if (existing.meetSource === 'google_oauth' && existing.calendarEventId && existing.createdByEmail) {
+          void cancelGoogleCalendarEventWithUserOAuth(existing.createdByEmail, existing.calendarEventId);
+        } else {
+          const gasUrl = process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL?.trim();
+          if (gasUrl && existing.calendarEventId) {
+            void fetch(gasUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({
+                action: 'cancelGoogleMeetEvent',
+                calendarEventId: existing.calendarEventId,
+              }),
+            }).catch(() => {});
+          }
         }
       } else {
         return NextResponse.json({ success: false, error: `Unsupported action: ${action}` }, { status: 400 });
@@ -576,6 +624,10 @@ export async function PATCH(request: NextRequest) {
           { status: 500 }
         );
       }
+    }
+
+    if (action === 'START_MEETING' || action === 'END_MEETING' || action === 'FINALIZE_MEETING' || action === 'CANCEL_MEETING') {
+      void syncMeetingToNotion(updatedMeeting);
     }
 
     if (action === 'START_MEETING') {
@@ -641,6 +693,12 @@ export async function DELETE(request: NextRequest) {
     deleteMeeting(id);
     if (isFirestoreBackendReady()) {
       await deleteFirestoreMeeting(id);
+    }
+    if (existing.notionPageId) {
+      void archiveNotionMeetingPage(existing.notionPageId);
+    }
+    if (existing.meetSource === 'google_oauth' && existing.calendarEventId && existing.createdByEmail) {
+      void cancelGoogleCalendarEventWithUserOAuth(existing.createdByEmail, existing.calendarEventId);
     }
 
     return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });

@@ -123,3 +123,13 @@
   1. **Admin SDK Backend (`web/src/lib/firebaseAdmin.ts`, `web/src/lib/firestoreBackend.ts`):** Added `firebase-admin` initialized via `FIREBASE_SERVICE_ACCOUNT_KEY` (or `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY`) and routed all server Firestore collections (`firestoreService.ts`, `notificationStore.ts`, `notificationService.ts`, `taskRouteHelpers.ts`) through it.
   2. **Fail-Closed Rules (`firestore.rules`):** Denied all direct browser reads/writes (`allow read, write: if false;`) across all 11 collections plus catch-all.
   3. **API Sync Replacement:** Removed direct client `onSnapshot` listeners in `MeetingsTab.tsx`, `useDashboardData.ts`, and `useDeckNotificationsSync.ts` in favor of visibility-aware API polling and focus/visibility event refreshes.
+
+---
+
+## 📅 ADR-039: Profile Google OAuth Meet Addon & Free Universal Calendar / Notion Sync
+- **Date:** 2026-12-14 | **Status:** Accepted & Implemented
+- **Context:** Leads previously had to open `meet.google.com/new` in an external tab and paste links manually to host meetings under their own Google account, and external calendars (including Notion Calendar) had no universal live subscription feed.
+- **Decisions:**
+  1. **Server-Side Google OAuth2 Authorization Code Flow (`web/src/lib/googleOAuth.ts`, `/api/google/*`):** Added `"Connect with Google"` in `ProfileView` (`GoogleConnectCard.tsx`) for Core Leadership and Domain Leads, isolated from Firebase Auth (`AuthContext.tsx`) so SIEP PIN sessions remain untouched. Refresh tokens are stored server-only in `google_integrations` (locked down in `firestore.rules`).
+  2. **1-Click Meet Creation (`ScheduleMeetingModal.tsx`, `/api/meetings/generate-link`, `/api/meetings`):** Connected Leads can auto-create Google Meet rooms (`conferenceDataVersion=1`) directly under their personal Gmail as Host without copy-pasting, alongside inline Apps Script and manual fallbacks.
+  3. **100% Free Universal Calendar & Notion Calendar Support (`calendarUtils.ts`, `/api/meetings/calendar.ics`, `MeetingsCalendarView.tsx`, `notionSync.ts`):** Added a public PII-free RFC 5545 `.ics` subscription feed (for Notion Calendar via Google/Apple subscription, Outlook, etc.), per-meeting `Add to Calendar` actions on `MeetingCard.tsx`, an in-app Month Calendar view, and optional free Notion Database mirroring (`NOTION_API_KEY` + `NOTION_MEETINGS_DATABASE_ID`).

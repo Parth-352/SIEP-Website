@@ -8,6 +8,7 @@ import { DashboardTab } from '@/types/dashboard';
 import { getMemberInitials, getAvatarColorClass } from '@/utils/avatarUtils';
 import { useAuth } from '@/context/AuthContext';
 import PinChangeForm from './PinChangeForm';
+import GoogleConnectCard from './GoogleConnectCard';
 
 interface ProfileViewProps {
   user: UserProfile;
@@ -493,6 +494,14 @@ export default function ProfileView({
           </div>
         )}
       </div>
+
+      {/* =========================================================================
+          3B. GOOGLE MEET ADDON (CONNECT WITH GOOGLE FOR LEADS & CORE)
+         ========================================================================= */}
+      <GoogleConnectCard
+        isLeadOrCore={Boolean(user.isCore || user.isLead || tier <= 2)}
+        setActiveTab={setActiveTab}
+      />
 
       {/* =========================================================================
           4. COLLAPSIBLE ACCORDION: RESET PIN

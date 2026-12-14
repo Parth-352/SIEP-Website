@@ -3,7 +3,7 @@
 > *Project: Riders Bay Smart Scrambler E-Bike | SIEP Season 7.0 (ISIEINDIA)*  
 > *All detailed ADR entries are sharded into 3 volumes strictly below 300 lines each.*  
 > *Companion Documents:* [.context/INDEX.md](file://.context/INDEX.md) | [.context/CODEBASE_MAP.md](file://.context/CODEBASE_MAP.md) | [.context/HANDOVER.md](file://.context/HANDOVER.md)  
-> *Last Synced:* 2026-12-09 19:20 IST (Server-Side `firebase-admin` Migration & Firestore Lockdown)
+> *Last Synced:* 2026-12-14 09:50 IST (Profile Google OAuth Meet Addon & Universal Notion Calendar ICS Sync)
 
 ---
 
@@ -59,3 +59,4 @@
 | **ADR-036** | Mobile App & Website Portal Stage, Logic, Navigation & Design Unification | 2026-12-03 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-036) |
 | **ADR-037** | Google Meet Scheduling via Calendar Advanced Service, Option A PIN Attendance & Scoreboard | 2026-12-04 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-037) |
 | **ADR-038** | Server-Side `firebase-admin` Persistence & Fail-Closed `firestore.rules` Lockdown | 2026-12-09 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-038) |
+| **ADR-039** | Profile Google OAuth Meet Addon & Free Universal Calendar / Notion Sync | 2026-12-14 | Accepted | [Vol 3](file://.context/decisions/ADR_VOL3.md#ad-039) |

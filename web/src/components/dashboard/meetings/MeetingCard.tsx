@@ -3,6 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import { AttendanceStatus, Meeting, TeamId, UserProfile } from '@/lib/types';
 import { formatMeetingDuration, resolveEffectiveMeetingStatus } from '@/lib/meetingStats';
+import {
+  buildGoogleCalendarUrl,
+  buildOutlookCalendarUrl,
+  downloadMeetingIcs,
+} from '@/lib/calendarUtils';
 import { TEAMS } from '@/lib/teams';
 
 interface MeetingCardProps {
@@ -36,6 +41,7 @@ export default function MeetingCard({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [showChecklist, setShowChecklist] = useState(false);
+  const [showCalendarMenu, setShowCalendarMenu] = useState(false);
   const [copiedPin, setCopiedPin] = useState(false);
 
   const effectiveStatus = resolveEffectiveMeetingStatus(meeting);
@@ -198,7 +204,11 @@ export default function MeetingCard({
                 : meeting.squadIds.map((id) => TEAMS[id]?.shortName || id.toUpperCase()).join(', ')}
             </span>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-50 text-slate-500 border border-slate-200">
-              {meeting.meetSource === 'apps_script_calendar' ? 'Calendar API' : 'Host Own Meet'}
+              {meeting.meetSource === 'google_oauth'
+                ? `Google (${meeting.hostGoogleEmail || 'Connected Host'})`
+                : meeting.meetSource === 'apps_script_calendar'
+                ? 'Calendar API'
+                : 'Host Own Meet'}
             </span>
             {recordedDurationLabel && (
               <span
@@ -240,8 +250,54 @@ export default function MeetingCard({
           </div>
         </div>
 
-        {/* Join CTA */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Join CTA + Universal Add to Calendar */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {effectiveStatus !== 'cancelled' && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowCalendarMenu((prev) => !prev)}
+                className="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <svg className="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <span>Add to Calendar</span>
+              </button>
+              {showCalendarMenu && (
+                <div className="absolute right-0 mt-1.5 w-52 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-30 text-xs">
+                  <a
+                    href={buildGoogleCalendarUrl(meeting)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShowCalendarMenu(false)}
+                    className="block px-3.5 py-2 hover:bg-slate-50 font-semibold text-slate-700"
+                  >
+                    Google Calendar &nearr;
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadMeetingIcs(meeting);
+                      setShowCalendarMenu(false);
+                    }}
+                    className="w-full text-left px-3.5 py-2 hover:bg-slate-50 font-semibold text-slate-700 cursor-pointer"
+                  >
+                    Notion / Apple / .ics
+                  </button>
+                  <a
+                    href={buildOutlookCalendarUrl(meeting)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShowCalendarMenu(false)}
+                    className="block px-3.5 py-2 hover:bg-slate-50 font-semibold text-slate-700"
+                  >
+                    Outlook Web &nearr;
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
           {effectiveStatus === 'live' && (
             <button
               type="button"

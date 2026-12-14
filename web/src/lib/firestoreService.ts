@@ -3,9 +3,11 @@ import {
   formatFirestoreError,
   isFirestoreBackendReady,
   readCollectionDocs,
+  readDocById,
   writeDoc,
 } from './firestoreBackend';
 import { Task, WorkLog, TeamId, TaskStatus, TaskPriority, MemberProfileData, ResearchMaterial, Meeting } from './types';
+import type { GoogleIntegrationRecord } from './store';
 import { TeamMemberEntry, ROSTER_MEMBERS, getMemberDomains } from './members';
 
 // ======================== TASKS FIRESTORE ========================
@@ -534,6 +536,8 @@ export async function getFirestoreMeetings(): Promise<Meeting[] | null> {
       calendarEventId: (data.calendarEventId as string) || undefined,
       calendarHtmlLink: (data.calendarHtmlLink as string) || undefined,
       meetSource: ((data.meetSource as string) || 'manual_link') as Meeting['meetSource'],
+      hostGoogleEmail: (data.hostGoogleEmail as string) || undefined,
+      notionPageId: (data.notionPageId as string) || undefined,
       checkInPin: String(data.checkInPin || '0000'),
       pinActive: data.pinActive !== undefined ? Boolean(data.pinActive) : true,
       status: ((data.status as string) || 'scheduled') as Meeting['status'],
@@ -570,6 +574,8 @@ export async function saveFirestoreMeeting(meeting: Meeting): Promise<boolean> {
       calendarEventId: meeting.calendarEventId || null,
       calendarHtmlLink: meeting.calendarHtmlLink || null,
       meetSource: meeting.meetSource || 'manual_link',
+      hostGoogleEmail: meeting.hostGoogleEmail || null,
+      notionPageId: meeting.notionPageId || null,
       checkInPin: meeting.checkInPin,
       pinActive: Boolean(meeting.pinActive),
       status: meeting.status,
@@ -593,6 +599,69 @@ export async function deleteFirestoreMeeting(id: string): Promise<boolean> {
     return true;
   } catch (err) {
     console.warn('Firestore deleteFirestoreMeeting error:', formatFirestoreError(err));
+    return false;
+  }
+}
+
+// ======================== GOOGLE INTEGRATIONS FIRESTORE ========================
+
+function googleIntegrationDocId(siepEmail: string): string {
+  return siepEmail.trim().toLowerCase().replace(/[^a-zA-Z0-9]/g, '_');
+}
+
+export async function getFirestoreGoogleIntegration(
+  siepEmail: string
+): Promise<GoogleIntegrationRecord | null> {
+  if (!isFirestoreBackendReady()) return null;
+  const cleanEmail = siepEmail.trim().toLowerCase();
+  if (!cleanEmail) return null;
+  try {
+    const data = await readDocById('google_integrations', googleIntegrationDocId(cleanEmail));
+    if (!data || typeof data.refreshToken !== 'string' || !data.refreshToken) return null;
+    return {
+      siepEmail: String(data.siepEmail || cleanEmail).toLowerCase(),
+      googleEmail: String(data.googleEmail || ''),
+      accessToken: String(data.accessToken || ''),
+      refreshToken: String(data.refreshToken || ''),
+      expiresAt: Number(data.expiresAt || 0),
+      connectedAt: Number(data.connectedAt || Date.now()),
+      updatedAt: Number(data.updatedAt || Date.now()),
+    };
+  } catch (err) {
+    console.warn('Firestore getFirestoreGoogleIntegration error:', formatFirestoreError(err));
+    return null;
+  }
+}
+
+export async function saveFirestoreGoogleIntegration(
+  record: GoogleIntegrationRecord
+): Promise<boolean> {
+  if (!isFirestoreBackendReady()) return false;
+  try {
+    const cleanEmail = record.siepEmail.trim().toLowerCase();
+    await writeDoc('google_integrations', googleIntegrationDocId(cleanEmail), {
+      siepEmail: cleanEmail,
+      googleEmail: record.googleEmail,
+      accessToken: record.accessToken,
+      refreshToken: record.refreshToken,
+      expiresAt: record.expiresAt,
+      connectedAt: record.connectedAt,
+      updatedAt: Date.now(),
+    });
+    return true;
+  } catch (err) {
+    console.warn('Firestore saveFirestoreGoogleIntegration error:', formatFirestoreError(err));
+    return false;
+  }
+}
+
+export async function deleteFirestoreGoogleIntegration(siepEmail: string): Promise<boolean> {
+  if (!isFirestoreBackendReady()) return false;
+  try {
+    await deleteDocById('google_integrations', googleIntegrationDocId(siepEmail));
+    return true;
+  } catch (err) {
+    console.warn('Firestore deleteFirestoreGoogleIntegration error:', formatFirestoreError(err));
     return false;
   }
 }

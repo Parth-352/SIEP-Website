@@ -13,11 +13,22 @@ export interface PartnerInquiry {
   createdAt: number;
 }
 
+export interface GoogleIntegrationRecord {
+  siepEmail: string;
+  googleEmail: string;
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+  connectedAt: number;
+  updatedAt: number;
+}
+
 interface StoreData {
   logs: WorkLog[];
   tasks: Task[];
   materials?: ResearchMaterial[];
   meetings?: Meeting[];
+  googleIntegrations?: Record<string, GoogleIntegrationRecord>;
   members?: TeamMemberEntry[];
   activities?: ActivityEvent[];
   inquiries?: PartnerInquiry[];
@@ -513,5 +524,39 @@ export function deleteMeeting(id: string): boolean {
     return true;
   }
   return false;
+}
+
+// ======================== GOOGLE OAUTH INTEGRATIONS ========================
+
+export function getGoogleIntegration(siepEmail: string): GoogleIntegrationRecord | null {
+  const cleanEmail = siepEmail.trim().toLowerCase();
+  if (!cleanEmail) return null;
+  const store = readStore();
+  return store.googleIntegrations?.[cleanEmail] || null;
+}
+
+export function saveGoogleIntegration(record: GoogleIntegrationRecord): GoogleIntegrationRecord {
+  const cleanEmail = record.siepEmail.trim().toLowerCase();
+  const store = readStore();
+  if (!store.googleIntegrations) {
+    store.googleIntegrations = {};
+  }
+  const normalized: GoogleIntegrationRecord = {
+    ...record,
+    siepEmail: cleanEmail,
+    updatedAt: Date.now(),
+  };
+  store.googleIntegrations[cleanEmail] = normalized;
+  writeStore(store);
+  return normalized;
+}
+
+export function deleteGoogleIntegration(siepEmail: string): boolean {
+  const cleanEmail = siepEmail.trim().toLowerCase();
+  const store = readStore();
+  if (!store.googleIntegrations || !store.googleIntegrations[cleanEmail]) return false;
+  delete store.googleIntegrations[cleanEmail];
+  writeStore(store);
+  return true;
 }
 

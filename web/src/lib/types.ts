@@ -212,7 +212,9 @@ export interface Meeting {
   meetUrl: string;
   calendarEventId?: string;
   calendarHtmlLink?: string;
-  meetSource?: 'apps_script_calendar' | 'manual_link';
+  meetSource?: 'google_oauth' | 'apps_script_calendar' | 'manual_link';
+  hostGoogleEmail?: string;
+  notionPageId?: string;
   checkInPin: string;
   pinActive: boolean;
   status: MeetingStatus;

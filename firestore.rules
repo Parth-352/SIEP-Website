@@ -96,6 +96,17 @@ rules_version = '2';
 //   - bio: string (optional)
 //   - updatedAt: number (required, epoch ms)
 //
+// Collection: google_integrations [SENSITIVE OAUTH CREDENTIALS & PII]
+// Document ID: {memberKey} (string, lowercase email non-alnum -> '_')
+// Fields:
+//   - siepEmail: string (required, lowercase, PII)
+//   - googleEmail: string (required, lowercase, PII)
+//   - accessToken: string (required, sensitive OAuth access token)
+//   - refreshToken: string (optional, sensitive OAuth refresh token)
+//   - expiresAt: number (required, epoch ms)
+//   - connectedAt: number (required, epoch ms, immutable)
+//   - updatedAt: number (required, epoch ms)
+//
 // Collection: materials
 // Document ID: {materialId} (string)
 // Fields:
@@ -152,7 +163,9 @@ rules_version = '2';
 //   - meetUrl: string (required)
 //   - calendarEventId: string | null (optional)
 //   - calendarHtmlLink: string | null (optional)
-//   - meetSource: string (optional, 'apps_script_calendar' | 'manual_link')
+//   - meetSource: string (optional, 'google_oauth' | 'apps_script_calendar' | 'manual_link')
+//   - hostGoogleEmail: string | null (optional, PII)
+//   - notionPageId: string | null (optional)
 //   - checkInPin: string (required, SENSITIVE attendance PIN)
 //   - pinActive: bool (required)
 //   - status: string (required, 'scheduled' | 'live' | 'completed' | 'cancelled')
@@ -228,6 +241,12 @@ service cloud.firestore {
     // Member profile PII (email, displayName, photoUrl, bio): accessed via /api/profile,
     // /api/members, and /api/roles.
     match /member_profiles/{memberKey} {
+      allow read, write: if false;
+    }
+
+    // Google OAuth integrations (access/refresh tokens & connected Google email PII):
+    // strictly server-only via /api/auth/google/** and /api/meetings/**.
+    match /google_integrations/{memberKey} {
       allow read, write: if false;
     }
 

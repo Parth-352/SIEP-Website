@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Meeting, TeamId } from '@/lib/types';
 import { TEAMS } from '@/lib/teams';
 import { TeamMemberEntry, getMemberDomains } from '@/lib/members';
@@ -37,7 +37,20 @@ export default function ScheduleMeetingModal({
   const [startMode, setStartMode] = useState<'now' | 'later'>('now');
   const [date, setDate] = useState(defaults.date);
   const [time, setTime] = useState(defaults.time);
-  const [meetMode, setMeetMode] = useState<'own' | 'auto'>('own');
+  const [meetMode, setMeetMode] = useState<'google_oauth' | 'auto' | 'own'>('own');
+  const [googleStatus, setGoogleStatus] = useState<{
+    loaded: boolean;
+    configured: boolean;
+    connected: boolean;
+    googleEmail: string | null;
+  }>({ loaded: false, configured: false, connected: false, googleEmail: null });
+  const [generatingLink, setGeneratingLink] = useState(false);
+  const [generatedMeta, setGeneratedMeta] = useState<{
+    calendarEventId?: string;
+    calendarHtmlLink?: string;
+    hostGoogleEmail?: string;
+    meetSource?: Meeting['meetSource'];
+  } | null>(null);
   const [isAllTeam, setIsAllTeam] = useState(true);
   const [selectedSquads, setSelectedSquads] = useState<TeamId[]>(
     defaultSquadIds.length > 0 ? defaultSquadIds : ['core']
@@ -48,6 +61,31 @@ export default function ScheduleMeetingModal({
   const [customCheckInPin, setCustomCheckInPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    fetch('/api/google/status', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active || !data?.success) return;
+        setGoogleStatus({
+          loaded: true,
+          configured: Boolean(data.configured),
+          connected: Boolean(data.connected),
+          googleEmail: data.googleEmail || null,
+        });
+        if (data.connected) {
+          setMeetMode('google_oauth');
+        }
+      })
+      .catch(() => {
+        if (active) setGoogleStatus((prev) => ({ ...prev, loaded: true }));
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   const activeRoster = useMemo(
     () => roster.filter((m) => m.status !== 'inactive' && m.status !== 'revoked'),
@@ -80,6 +118,50 @@ export default function ScheduleMeetingModal({
     );
   };
 
+  const handleGenerateInlineLink = async (mode: 'google_oauth' | 'apps_script') => {
+    setErrorMsg(null);
+    let startMs = Date.now();
+    if (startMode === 'later') {
+      startMs = new Date(`${date}T${time}:00`).getTime();
+      if (!Number.isFinite(startMs)) {
+        startMs = Date.now();
+      }
+    }
+
+    setGeneratingLink(true);
+    try {
+      const res = await fetch('/api/meetings/generate-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode,
+          title: title.trim() || 'Riders Bay Team Sync',
+          agenda: agenda.trim(),
+          scheduledStart: startMs,
+          isAllTeam: customMemberMode ? false : isAllTeam,
+          squadIds: isAllTeam ? ['core'] : selectedSquads.length ? selectedSquads : ['core'],
+          memberIds: customMemberMode ? selectedMemberIds : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.meetUrl) {
+        setErrorMsg(data?.error || 'Could not generate Google Meet link.');
+        return;
+      }
+      setManualMeetUrl(data.meetUrl);
+      setGeneratedMeta({
+        calendarEventId: data.calendarEventId,
+        calendarHtmlLink: data.calendarHtmlLink,
+        hostGoogleEmail: data.hostGoogleEmail,
+        meetSource: data.meetSource,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Network error generating Meet link.');
+    } finally {
+      setGeneratingLink(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -100,6 +182,11 @@ export default function ScheduleMeetingModal({
 
     if (meetMode === 'own' && !manualMeetUrl.trim()) {
       setErrorMsg('Open meet.google.com/new to start your room as Host, then paste the Meet link below.');
+      return;
+    }
+
+    if (meetMode === 'google_oauth' && !googleStatus.connected && !manualMeetUrl.trim()) {
+      setErrorMsg('Connect your Google account first (or switch to Club Calendar API / Paste Link).');
       return;
     }
 
@@ -126,7 +213,12 @@ export default function ScheduleMeetingModal({
           isAllTeam: customMemberMode ? false : isAllTeam,
           squadIds: isAllTeam ? ['core'] : selectedSquads.length ? selectedSquads : ['core'],
           memberIds: customMemberMode ? selectedMemberIds : undefined,
-          manualMeetUrl: meetMode === 'own' ? manualMeetUrl.trim() : undefined,
+          meetMode: meetMode === 'google_oauth' ? 'google_oauth' : meetMode === 'auto' ? 'apps_script' : 'manual',
+          manualMeetUrl: manualMeetUrl.trim() || undefined,
+          calendarEventId: generatedMeta?.calendarEventId,
+          calendarHtmlLink: generatedMeta?.calendarHtmlLink,
+          hostGoogleEmail: generatedMeta?.hostGoogleEmail,
+          meetSource: generatedMeta?.meetSource,
           customCheckInPin: customCheckInPin.trim() || undefined,
         }),
       });
@@ -143,6 +235,7 @@ export default function ScheduleMeetingModal({
       setTitle('');
       setAgenda('');
       setManualMeetUrl('');
+      setGeneratedMeta(null);
       setCustomCheckInPin('');
       onClose();
     } catch (err) {
@@ -324,21 +417,25 @@ export default function ScheduleMeetingModal({
             )}
           </div>
 
-          {/* Google Meet Room Option (Both Modes Kept) */}
+          {/* Google Meet Room Option (Connected Google Addon, Club Calendar API, or Manual) */}
           <div className="space-y-2.5 pt-1">
             <label className="block text-xs font-bold text-slate-700">Google Meet Link Mode</label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setMeetMode('own')}
+                onClick={() => setMeetMode('google_oauth')}
                 className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                  meetMode === 'own'
-                    ? 'bg-orange-50 border-orange-400 text-slate-900'
+                  meetMode === 'google_oauth'
+                    ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                <p className="text-xs font-extrabold">Host with My Own Meet</p>
-                <p className="text-[10px] text-slate-500">Your Gmail is Host · Set Open access</p>
+                <p className="text-xs font-extrabold">My Google Account</p>
+                <p className="text-[10px] opacity-80 truncate">
+                  {googleStatus.connected
+                    ? googleStatus.googleEmail || 'Connected (1-click)'
+                    : 'Connect once, no copy-paste'}
+                </p>
               </button>
               <button
                 type="button"
@@ -349,12 +446,81 @@ export default function ScheduleMeetingModal({
                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                <p className="text-xs font-extrabold">Auto-generate via Calendar API</p>
-                <p className="text-[10px] opacity-80">Club Apps Script account is organizer</p>
+                <p className="text-xs font-extrabold">Club Calendar API</p>
+                <p className="text-[10px] opacity-80">Club Apps Script host</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMeetMode('own')}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  meetMode === 'own'
+                    ? 'bg-orange-50 border-orange-400 text-slate-900'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <p className="text-xs font-extrabold">Paste Meet Link</p>
+                <p className="text-[10px] text-slate-500">Manual meet.google.com/new</p>
               </button>
             </div>
 
-            {meetMode === 'own' ? (
+            {meetMode === 'google_oauth' ? (
+              <div className="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2.5">
+                {googleStatus.connected ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-emerald-900">
+                        Hosting via <strong>{googleStatus.googleEmail || 'your Google account'}</strong> — auto-creates on submit or preview now:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleGenerateInlineLink('google_oauth')}
+                        disabled={generatingLink}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-extrabold cursor-pointer shadow-2xs"
+                      >
+                        {generatingLink ? 'Creating Meet...' : 'Generate Meet Link Now'}
+                      </button>
+                    </div>
+                    {manualMeetUrl && (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="url"
+                          value={manualMeetUrl}
+                          onChange={(e) => {
+                            setManualMeetUrl(e.target.value);
+                            setGeneratedMeta(null);
+                          }}
+                          className="w-full px-3 py-1.5 rounded-xl border border-emerald-200 bg-white text-xs font-mono text-emerald-900"
+                        />
+                        <a
+                          href={manualMeetUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1.5 rounded-xl bg-white border border-emerald-200 text-[11px] font-bold text-emerald-700 shrink-0"
+                        >
+                          Open &nearr;
+                        </a>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-slate-700">
+                      {googleStatus.configured
+                        ? 'Connect your Gmail once in Profile (or right here) to auto-create Meet links as Host.'
+                        : 'Google OAuth requires GOOGLE_OAUTH_CLIENT_ID & GOOGLE_OAUTH_CLIENT_SECRET in server env.'}
+                    </span>
+                    {googleStatus.configured && (
+                      <a
+                        href={`/api/google/connect?returnTo=${encodeURIComponent('/dashboard?tab=meetings')}`}
+                        className="px-3 py-1.5 rounded-xl bg-[#0e131f] hover:bg-orange-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5"
+                      >
+                        <span>Connect with Google</span>
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : meetMode === 'own' ? (
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-slate-600">
@@ -373,16 +539,42 @@ export default function ScheduleMeetingModal({
                 <input
                   type="url"
                   value={manualMeetUrl}
-                  onChange={(e) => setManualMeetUrl(e.target.value)}
+                  onChange={(e) => {
+                    setManualMeetUrl(e.target.value);
+                    setGeneratedMeta(null);
+                  }}
                   placeholder="2. Paste your https://meet.google.com/xxx-yyyy-zzz link"
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/30"
                   required
                 />
               </div>
             ) : (
-              <p className="text-[11px] text-slate-500 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
-                Auto-creates a Calendar invite + Meet link via Apps Script. Note: the Apps Script owner Gmail is the Meet Host.
-              </p>
+              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] text-slate-600">
+                    Auto-creates a Calendar invite + Meet link via Club Apps Script.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleGenerateInlineLink('apps_script')}
+                    disabled={generatingLink}
+                    className="px-3 py-1.5 rounded-xl bg-[#0e131f] hover:bg-orange-500 disabled:opacity-50 text-white text-[11px] font-extrabold cursor-pointer"
+                  >
+                    {generatingLink ? 'Generating...' : 'Generate Link Now'}
+                  </button>
+                </div>
+                {manualMeetUrl && (
+                  <input
+                    type="url"
+                    value={manualMeetUrl}
+                    onChange={(e) => {
+                      setManualMeetUrl(e.target.value);
+                      setGeneratedMeta(null);
+                    }}
+                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-mono text-slate-800"
+                  />
+                )}
+              </div>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

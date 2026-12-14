@@ -15,6 +15,7 @@ import StatCard from '../StatCard';
 import MeetingCard from './MeetingCard';
 import ScheduleMeetingModal from './ScheduleMeetingModal';
 import AttendanceLeaderboard from './AttendanceLeaderboard';
+import MeetingsCalendarView from './MeetingsCalendarView';
 
 interface MeetingsTabProps {
   user: UserProfile;
@@ -26,9 +27,24 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [roster, setRoster] = useState<TeamMemberEntry[]>(ROSTER_MEMBERS);
   const [loading, setLoading] = useState(true);
-  const [subView, setSubView] = useState<'meetings' | 'log' | 'leaderboard'>('meetings');
+  const [subView, setSubView] = useState<'meetings' | 'calendar' | 'log' | 'leaderboard'>('meetings');
   const [filterScope, setFilterScope] = useState<'all' | 'live' | 'upcoming'>('all');
-  const [isScheduleOpen, setIsScheduleOpen] = useState(false);
+  const [isScheduleOpen, setIsScheduleOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('google') === 'connected';
+  });
+  const [oauthNotice, setOauthNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('google') === 'connected') {
+      return {
+        type: 'ok',
+        text: 'Google account connected! Click "Host / Schedule Meet" to create Google Meet links in 1 click.',
+      };
+    }
+    const err = params.get('google_error');
+    return err ? { type: 'err', text: err } : null;
+  });
 
   const [serverAuthority, setServerAuthority] = useState<{
     canSchedule: boolean;
@@ -61,6 +77,14 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
   }, []);
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('google') || url.searchParams.has('google_error')) {
+        url.searchParams.delete('google');
+        url.searchParams.delete('google_error');
+        window.history.replaceState({}, '', url.toString());
+      }
+    }
     const timer = setTimeout(() => {
       void fetchMeetings();
     }, 0);
@@ -220,7 +244,7 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
         compact
         subtitle="TEAM SYNC & PARTICIPATION"
         title="Google Meet & Attendance"
-        description="Host with your own Meet, track exact start-to-end duration, and verify attendance with live Check-In PINs."
+        description="Connect Google in Profile for 1-click Meet creation, sync universally with Notion Calendar, and verify attendance with live PINs."
         action={
           canSchedule
             ? {
@@ -300,6 +324,25 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
       </div>
 
       {/* Sub-view Segment Switcher */}
+      {oauthNotice && (
+        <div
+          className={`px-4 py-2.5 rounded-2xl text-xs font-semibold border flex items-center justify-between gap-2 ${
+            oauthNotice.type === 'ok'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-rose-50 text-rose-800 border-rose-200'
+          }`}
+        >
+          <span>{oauthNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setOauthNotice(null)}
+            className="text-[11px] font-bold underline cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
           <button
@@ -310,6 +353,15 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
             }`}
           >
             Live &amp; Upcoming ({liveMeetings.length + upcomingMeetings.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubView('calendar')}
+            className={`px-4 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all ${
+              subView === 'calendar' ? 'bg-[#0e131f] text-white' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            Calendar &amp; Notion Sync
           </button>
           <button
             type="button"
@@ -357,6 +409,16 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
         <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs font-semibold text-slate-500">
           Loading Google Meet schedule and attendance scores...
         </div>
+      ) : subView === 'calendar' ? (
+        <MeetingsCalendarView
+          meetings={meetings}
+          user={user}
+          canManageMeeting={canManageMeeting}
+          isLead={canSchedule && !isCoreCommand}
+          myLeadDomains={myLeadDomains}
+          onMeetingUpdated={handleMeetingUpdated}
+          onMeetingDeleted={handleMeetingDeleted}
+        />
       ) : subView === 'leaderboard' ? (
         <AttendanceLeaderboard
           leaderboard={leaderboard}
