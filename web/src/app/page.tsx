@@ -1,47 +1,39 @@
-"use client";
-
-import dynamic from 'next/dynamic';
-import ErrorBoundary from '@/components/ErrorBoundary';
-
-const ShowcaseExperience = dynamic(
-  () => import('@/components/showcase/ShowcaseExperience'),
-  {
-    ssr: false,
-    loading: () => (
-      <main className="relative w-full min-h-screen bg-[#f5f8fc] text-[#0e131f] pt-16 flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-2xl border border-[#0e131f]/10 bg-white/88 backdrop-blur-md p-6 text-center shadow-sm">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#f97316] mb-2">
-            SIEP Season 7.0 · 3D Studio
-          </p>
-          <h1 className="text-2xl font-black uppercase tracking-tight text-[#0e131f]">
-            Smart Scrambler Showcase
-          </h1>
-          <p className="text-xs text-[#0e131f]/65 mt-2 font-mono">
-            Initializing interactive CAD assembly…
-          </p>
-        </div>
-      </main>
-    ),
-  }
-);
+import Link from 'next/link';
+import ShowcaseClientWrapper from '@/components/showcase/ShowcaseClientWrapper';
 
 export default function Home() {
   return (
-    <ErrorBoundary
-      fallback={
-        <main className="relative w-full min-h-screen bg-[#f5f8fc] text-[#0e131f] pt-16 flex items-center justify-center p-6">
-          <div className="max-w-md w-full rounded-2xl border border-[#0e131f]/12 bg-white p-6 text-center shadow-sm">
-            <p className="font-mono text-xs uppercase tracking-widest text-[#f97316] font-bold">
-              3D Studio Recovery
+    <>
+      <ShowcaseClientWrapper />
+      <footer className="relative z-40 border-t border-slate-200/80 bg-white/95 backdrop-blur-md text-slate-700">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-10 py-6 pb-20 sm:pb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
+          <div className="space-y-1">
+            <p className="font-extrabold text-slate-900">
+              Riders Bay SIEP Portal · Smart Scrambler E-Bike
             </p>
-            <p className="text-sm text-[#0e131f] mt-2">
-              Unable to initialize WebGL studio on this device.
+            <p className="text-slate-500">
+              SNJB&apos;s KBJ College of Engineering, Chandwad · SIEP Season 7.0 Engineering &amp; Team Operations
             </p>
           </div>
-        </main>
-      }
-    >
-      <ShowcaseExperience />
-    </ErrorBoundary>
+          <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4 font-semibold">
+            <Link href="/about" className="hover:text-orange-600 transition-colors">
+              About
+            </Link>
+            <Link href="/competition" className="hover:text-orange-600 transition-colors">
+              Competition
+            </Link>
+            <Link href="/contact" className="hover:text-orange-600 transition-colors">
+              Contact
+            </Link>
+            <Link href="/privacy" className="hover:text-orange-600 transition-colors">
+              Privacy Policy
+            </Link>
+            <Link href="/login" className="text-orange-600 hover:underline">
+              Team Portal
+            </Link>
+          </nav>
+        </div>
+      </footer>
+    </>
   );
 }

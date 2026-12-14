@@ -33,6 +33,9 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
     title: "SIEP Riders Bay",
   },
+  verification: {
+    google: "ie4jjTroky6vH5fJsY6B2gvX9h24_IU3feODuVsHSe8",
+  },
 };
 
 import Navigation from "@/components/Navigation";
