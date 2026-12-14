@@ -283,7 +283,7 @@ export default function MeetingCard({
                     }}
                     className="w-full text-left px-3.5 py-2 hover:bg-slate-50 font-semibold text-slate-700 cursor-pointer"
                   >
-                    Notion / Apple / .ics
+                    Download .ics (Apple / Outlook)
                   </button>
                   <a
                     href={buildOutlookCalendarUrl(meeting)}

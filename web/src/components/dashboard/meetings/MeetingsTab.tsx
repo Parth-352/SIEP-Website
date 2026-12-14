@@ -33,6 +33,12 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('google') === 'connected';
   });
+  const [schedulePrefill, setSchedulePrefill] = useState<{
+    key: number;
+    startMode: 'now' | 'later';
+    date?: string;
+    time?: string;
+  }>({ key: 0, startMode: 'now' });
   const [oauthNotice, setOauthNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(() => {
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
@@ -238,18 +244,31 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
     return `${startStr} – ${endStr} IST`;
   };
 
+  const handleScheduleFromCalendar = useCallback((dateStr: string, timeStr?: string) => {
+    setSchedulePrefill({
+      key: Date.now(),
+      startMode: 'later',
+      date: dateStr,
+      time: timeStr || '10:00',
+    });
+    setIsScheduleOpen(true);
+  }, []);
+
   return (
     <div className="space-y-5">
       <OperationsBanner
         compact
         subtitle="TEAM SYNC & PARTICIPATION"
         title="Google Meet & Attendance"
-        description="Connect Google in Profile for 1-click Meet creation, sync universally with Notion Calendar, and verify attendance with live PINs."
+        description="Connect Google in Profile for 1-click Meet creation, schedule directly on the Calendar, and verify attendance with live PINs."
         action={
           canSchedule
             ? {
                 label: 'Host / Schedule Meet',
-                onClick: () => setIsScheduleOpen(true),
+                onClick: () => {
+                  setSchedulePrefill({ key: Date.now(), startMode: 'now' });
+                  setIsScheduleOpen(true);
+                },
                 icon: (
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 4v16m8-8H4" />
@@ -361,7 +380,7 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
               subView === 'calendar' ? 'bg-[#0e131f] text-white' : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            Calendar &amp; Notion Sync
+            Calendar
           </button>
           <button
             type="button"
@@ -413,11 +432,13 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
         <MeetingsCalendarView
           meetings={meetings}
           user={user}
+          canSchedule={canSchedule}
           canManageMeeting={canManageMeeting}
           isLead={canSchedule && !isCoreCommand}
           myLeadDomains={myLeadDomains}
           onMeetingUpdated={handleMeetingUpdated}
           onMeetingDeleted={handleMeetingDeleted}
+          onScheduleAt={handleScheduleFromCalendar}
         />
       ) : subView === 'leaderboard' ? (
         <AttendanceLeaderboard
@@ -539,10 +560,14 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
       )}
 
       <ScheduleMeetingModal
+        key={schedulePrefill.key}
         isOpen={isScheduleOpen}
         onClose={() => setIsScheduleOpen(false)}
         roster={roster}
         defaultSquadIds={myLeadDomains}
+        initialStartMode={schedulePrefill.startMode}
+        initialDate={schedulePrefill.date}
+        initialTime={schedulePrefill.time}
         onCreated={(created) => {
           setMeetings((prev) => [created, ...prev]);
           setFilterScope('all');

@@ -165,7 +165,6 @@ rules_version = '2';
 //   - calendarHtmlLink: string | null (optional)
 //   - meetSource: string (optional, 'google_oauth' | 'apps_script_calendar' | 'manual_link')
 //   - hostGoogleEmail: string | null (optional, PII)
-//   - notionPageId: string | null (optional)
 //   - checkInPin: string (required, SENSITIVE attendance PIN)
 //   - pinActive: bool (required)
 //   - status: string (required, 'scheduled' | 'live' | 'completed' | 'cancelled')

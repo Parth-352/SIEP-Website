@@ -10,6 +10,9 @@ interface ScheduleMeetingModalProps {
   onClose: () => void;
   roster: TeamMemberEntry[];
   defaultSquadIds: TeamId[];
+  initialStartMode?: 'now' | 'later';
+  initialDate?: string;
+  initialTime?: string;
   onCreated: (meeting: Meeting) => void;
 }
 
@@ -29,14 +32,17 @@ export default function ScheduleMeetingModal({
   onClose,
   roster,
   defaultSquadIds,
+  initialStartMode,
+  initialDate,
+  initialTime,
   onCreated,
 }: ScheduleMeetingModalProps) {
   const defaults = useMemo(() => getDefaultDateTime(), []);
   const [title, setTitle] = useState('');
   const [agenda, setAgenda] = useState('');
-  const [startMode, setStartMode] = useState<'now' | 'later'>('now');
-  const [date, setDate] = useState(defaults.date);
-  const [time, setTime] = useState(defaults.time);
+  const [startMode, setStartMode] = useState<'now' | 'later'>(initialStartMode || 'now');
+  const [date, setDate] = useState(initialDate || defaults.date);
+  const [time, setTime] = useState(initialTime || defaults.time);
   const [meetMode, setMeetMode] = useState<'google_oauth' | 'auto' | 'own'>('own');
   const [googleStatus, setGoogleStatus] = useState<{
     loaded: boolean;
@@ -464,62 +470,23 @@ export default function ScheduleMeetingModal({
             </div>
 
             {meetMode === 'google_oauth' ? (
-              <div className="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2.5">
-                {googleStatus.connected ? (
-                  <>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-emerald-900">
-                        Hosting via <strong>{googleStatus.googleEmail || 'your Google account'}</strong> — auto-creates on submit or preview now:
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleGenerateInlineLink('google_oauth')}
-                        disabled={generatingLink}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-extrabold cursor-pointer shadow-2xs"
-                      >
-                        {generatingLink ? 'Creating Meet...' : 'Generate Meet Link Now'}
-                      </button>
-                    </div>
-                    {manualMeetUrl && (
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="url"
-                          value={manualMeetUrl}
-                          onChange={(e) => {
-                            setManualMeetUrl(e.target.value);
-                            setGeneratedMeta(null);
-                          }}
-                          className="w-full px-3 py-1.5 rounded-xl border border-emerald-200 bg-white text-xs font-mono text-emerald-900"
-                        />
-                        <a
-                          href={manualMeetUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1.5 rounded-xl bg-white border border-emerald-200 text-[11px] font-bold text-emerald-700 shrink-0"
-                        >
-                          Open &nearr;
-                        </a>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium text-slate-700">
-                      {googleStatus.configured
-                        ? 'Connect your Gmail once in Profile (or right here) to auto-create Meet links as Host.'
-                        : 'Google OAuth requires GOOGLE_OAUTH_CLIENT_ID & GOOGLE_OAUTH_CLIENT_SECRET in server env.'}
-                    </span>
-                    {googleStatus.configured && (
-                      <a
-                        href={`/api/google/connect?returnTo=${encodeURIComponent('/dashboard?tab=meetings')}`}
-                        className="px-3 py-1.5 rounded-xl bg-[#0e131f] hover:bg-orange-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5"
-                      >
-                        <span>Connect with Google</span>
-                      </a>
-                    )}
-                  </div>
-                )}
-              </div>
+              !googleStatus.connected ? (
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-slate-700">
+                    {googleStatus.configured
+                      ? 'Connect your Gmail once in Profile (or right here) to auto-create Meet links as Host.'
+                      : 'Google OAuth requires GOOGLE_OAUTH_CLIENT_ID & GOOGLE_OAUTH_CLIENT_SECRET in server env.'}
+                  </span>
+                  {googleStatus.configured && (
+                    <a
+                      href={`/api/google/connect?returnTo=${encodeURIComponent('/dashboard?tab=meetings')}`}
+                      className="px-3 py-1.5 rounded-xl bg-[#0e131f] hover:bg-orange-500 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5"
+                    >
+                      <span>Connect with Google</span>
+                    </a>
+                  )}
+                </div>
+              ) : null
             ) : meetMode === 'own' ? (
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">

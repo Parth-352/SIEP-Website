@@ -126,10 +126,10 @@
 
 ---
 
-## 📅 ADR-039: Profile Google OAuth Meet Addon & Free Universal Calendar / Notion Sync
+## 📅 ADR-039: Profile Google OAuth Meet Addon & Google Calendar / Universal ICS Sync
 - **Date:** 2026-12-14 | **Status:** Accepted & Implemented
-- **Context:** Leads previously had to open `meet.google.com/new` in an external tab and paste links manually to host meetings under their own Google account, and external calendars (including Notion Calendar) had no universal live subscription feed.
+- **Context:** Leads previously had to open `meet.google.com/new` in an external tab and paste links manually to host meetings under their own Google account, and external calendars had no universal live subscription feed.
 - **Decisions:**
   1. **Server-Side Google OAuth2 Authorization Code Flow (`web/src/lib/googleOAuth.ts`, `/api/google/*`):** Added `"Connect with Google"` in `ProfileView` (`GoogleConnectCard.tsx`) for Core Leadership and Domain Leads, isolated from Firebase Auth (`AuthContext.tsx`) so SIEP PIN sessions remain untouched. Refresh tokens are stored server-only in `google_integrations` (locked down in `firestore.rules`).
-  2. **1-Click Meet Creation (`ScheduleMeetingModal.tsx`, `/api/meetings/generate-link`, `/api/meetings`):** Connected Leads can auto-create Google Meet rooms (`conferenceDataVersion=1`) directly under their personal Gmail as Host without copy-pasting, alongside inline Apps Script and manual fallbacks.
-  3. **100% Free Universal Calendar & Notion Calendar Support (`calendarUtils.ts`, `/api/meetings/calendar.ics`, `MeetingsCalendarView.tsx`, `notionSync.ts`):** Added a public PII-free RFC 5545 `.ics` subscription feed (for Notion Calendar via Google/Apple subscription, Outlook, etc.), per-meeting `Add to Calendar` actions on `MeetingCard.tsx`, an in-app Month Calendar view, and optional free Notion Database mirroring (`NOTION_API_KEY` + `NOTION_MEETINGS_DATABASE_ID`).
+  2. **1-Click Meet Creation (`ScheduleMeetingModal.tsx`, `/api/meetings/generate-link`, `/api/meetings`):** Connected Leads auto-create Google Meet rooms (`conferenceDataVersion=1`) directly under their personal Gmail as Host without copy-pasting or extra modal helper cards, alongside Club Calendar API and manual fallbacks.
+  3. **Interactive Month/Week Calendar & Universal ICS Feed (`calendarUtils.ts`, `/api/meetings/calendar.ics`, `MeetingsCalendarView.tsx`, `/privacy`):** Added a public PII-free RFC 5545 `.ics` subscription feed, per-meeting `Add to Calendar` actions on `MeetingCard.tsx`, an in-app Month (`+` quick-schedule) & Week hourly time-grid Calendar view, and a public `/privacy` disclosure page for Google OAuth Production status.

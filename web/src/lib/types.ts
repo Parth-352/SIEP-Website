@@ -214,7 +214,6 @@ export interface Meeting {
   calendarHtmlLink?: string;
   meetSource?: 'google_oauth' | 'apps_script_calendar' | 'manual_link';
   hostGoogleEmail?: string;
-  notionPageId?: string;
   checkInPin: string;
   pinActive: boolean;
   status: MeetingStatus;

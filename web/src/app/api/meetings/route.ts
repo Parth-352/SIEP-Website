@@ -24,7 +24,6 @@ import {
   cancelGoogleCalendarEventWithUserOAuth,
   createGoogleMeetWithUserOAuth,
 } from '@/lib/googleOAuth';
-import { archiveNotionMeetingPage, syncMeetingToNotion } from '@/lib/notionSync';
 import { persistActivityEvent } from '@/app/api/tasks/taskRouteHelpers';
 import {
   NO_STORE_HEADERS,
@@ -305,11 +304,6 @@ export async function POST(request: NextRequest) {
       createdAt: now,
       updatedAt: now,
     };
-
-    const notionPageId = await syncMeetingToNotion(newMeeting);
-    if (notionPageId) {
-      newMeeting.notionPageId = notionPageId;
-    }
 
     createMeeting(newMeeting);
 
@@ -626,10 +620,6 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    if (action === 'START_MEETING' || action === 'END_MEETING' || action === 'FINALIZE_MEETING' || action === 'CANCEL_MEETING') {
-      void syncMeetingToNotion(updatedMeeting);
-    }
-
     if (action === 'START_MEETING') {
       await Promise.allSettled([
         dispatchMeetingScheduledNotifications(updatedMeeting, cleanEmail),
@@ -693,9 +683,6 @@ export async function DELETE(request: NextRequest) {
     deleteMeeting(id);
     if (isFirestoreBackendReady()) {
       await deleteFirestoreMeeting(id);
-    }
-    if (existing.notionPageId) {
-      void archiveNotionMeetingPage(existing.notionPageId);
     }
     if (existing.meetSource === 'google_oauth' && existing.calendarEventId && existing.createdByEmail) {
       void cancelGoogleCalendarEventWithUserOAuth(existing.createdByEmail, existing.calendarEventId);
