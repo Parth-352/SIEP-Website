@@ -43,6 +43,7 @@ export default function MeetingCard({
   const [showChecklist, setShowChecklist] = useState(false);
   const [showCalendarMenu, setShowCalendarMenu] = useState(false);
   const [copiedPin, setCopiedPin] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const effectiveStatus = resolveEffectiveMeetingStatus(meeting);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -113,12 +114,28 @@ export default function MeetingCard({
     }
   };
 
-  const handleJoinMeet = async () => {
-    window.open(meeting.meetUrl, '_blank', 'noopener,noreferrer');
-    const updated = await callMeetingPatch({ action: 'JOIN_MEETING' }, 'join');
-    if (updated) {
-      setFeedback({ type: 'ok', text: 'Portal join recorded. Enter the host PIN below during the call.' });
-    }
+  const handleRecordPortalJoin = () => {
+    void fetch('/api/meetings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({ id: meeting.id, action: 'JOIN_MEETING' }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.success && data.meeting) {
+          onMeetingUpdated(data.meeting as Meeting);
+          setFeedback({ type: 'ok', text: 'Portal join recorded. Enter the host PIN below during the call.' });
+        }
+      })
+      .catch(() => {});
+  };
+
+  const handleCopyMeetLink = () => {
+    if (!meeting.meetUrl) return;
+    navigator.clipboard?.writeText(meeting.meetUrl).catch(() => {});
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
   };
 
   const handlePinCheckIn = async (e: React.FormEvent) => {
@@ -299,17 +316,28 @@ export default function MeetingCard({
             </div>
           )}
           {effectiveStatus === 'live' && (
-            <button
-              type="button"
-              onClick={handleJoinMeet}
-              disabled={busyAction === 'join'}
-              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs flex items-center gap-2 cursor-pointer transition-colors"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-              </svg>
-              <span>Join Google Meet</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleCopyMeetLink}
+                className="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                title={meeting.meetUrl}
+              >
+                {copiedLink ? 'Link Copied' : 'Copy Link'}
+              </button>
+              <a
+                href={meeting.meetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleRecordPortalJoin}
+                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs flex items-center gap-2 cursor-pointer transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+                <span>Join Google Meet</span>
+              </a>
+            </>
           )}
           {effectiveStatus === 'scheduled' && (
             <span className="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold border border-slate-200">
@@ -388,6 +416,11 @@ export default function MeetingCard({
       {/* Host & Lead Controls (Core, Captain, Vice Captain, Domain Leads) */}
       {canViewChecklist && (
         <div className="pt-3 border-t border-slate-100 space-y-3">
+          {canManage && effectiveStatus === 'live' && (
+            <p className="text-[11px] text-amber-800 bg-amber-50/70 border border-amber-200/70 rounded-xl px-3 py-1.5 font-medium">
+              <strong>Host Tip:</strong> Open <strong>Join Google Meet</strong> first so members aren&apos;t blocked, and set Meet <strong>Host Controls &rarr; Meeting access &rarr; Open</strong> if anyone on an alternate Gmail gets stuck knocking.
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               {canManage && effectiveStatus === 'live' && (

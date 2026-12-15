@@ -410,7 +410,7 @@ export async function PATCH(request: NextRequest) {
           joinedViaPortalAt: current.joinedViaPortalAt || now,
           status: current.status === 'invited' ? 'joined' : current.status,
         };
-      } else if (authority.canSchedule) {
+      } else {
         updatedAttendees.push({
           memberId: session.memberId || cleanEmail,
           name: session.name || cleanEmail,

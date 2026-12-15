@@ -274,6 +274,8 @@ export async function createGoogleMeetWithUserOAuth(
       timeZone: 'Asia/Kolkata',
     },
     ...(attendees.length > 0 ? { attendees } : {}),
+    guestsCanInviteOthers: true,
+    guestsCanSeeOtherGuests: true,
     conferenceData: {
       createRequest: {
         requestId: crypto.randomUUID(),
