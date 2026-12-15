@@ -59,6 +59,7 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
     isLead: boolean;
     leadDomains: TeamId[];
   } | null>(null);
+  const [quotaNotice, setQuotaNotice] = useState(false);
 
   const fetchMeetings = useCallback(async () => {
     try {
@@ -71,6 +72,7 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
         Array.isArray(meetData.meetings) &&
         (meetData.source !== 'local' || meetData.meetings.length > 0)
       ) {
+        setQuotaNotice(false);
         canPersistMeetingsCacheRef.current = true;
         setMeetings(meetData.meetings);
         try {
@@ -79,6 +81,8 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
           // Ignore storage quota errors
         }
         if (meetData.authority) setServerAuthority(meetData.authority);
+      } else if (meetRes.status === 503 || meetData?.quotaExceeded) {
+        setQuotaNotice(true);
       }
     } catch (err) {
       console.warn('Failed loading meetings:', err);
@@ -330,6 +334,20 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
             : undefined
         }
       />
+
+      {quotaNotice && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-start gap-3">
+          <svg className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86l-7.5 13A1 1 0 003.65 18h16.7a1 1 0 00.86-1.5l-7.5-13a1 1 0 00-1.72 0z" />
+          </svg>
+          <div>
+            <p className="font-semibold">Database daily read quota reached (no data was deleted)</p>
+            <p className="text-xs text-amber-800 mt-0.5">
+              All meetings are safely stored in Firestore. Fresh reads are paused on the Spark free tier until daily quota resets (1:30 PM IST) or the Firebase project upgrades to Blaze.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* 4 Real KPI Stat Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
