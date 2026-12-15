@@ -126,7 +126,7 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
       }
     });
 
-    fetch('/api/members', { cache: 'no-store' })
+    fetch('/api/members')
       .then((res) => (res.ok ? res.json() : null))
       .then((memData) => {
         if (!cancelled && memData?.success && Array.isArray(memData.members)) {

@@ -59,8 +59,8 @@ export async function fetchSyncedMemberUpdates(prev: UserProfile): Promise<UserP
   if (!email) return null;
 
   const [profileRes, membersRes] = await Promise.all([
-    fetch('/api/profile', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-    fetch('/api/members', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch('/api/profile').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch('/api/members').then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]);
 
   let next = { ...prev };

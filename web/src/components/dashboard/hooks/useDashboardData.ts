@@ -50,8 +50,10 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
     }
   }, []);
 
+  const userEmail = user?.email || '';
+
   const loadCredentials = useCallback(() => {
-    if (user && isCoreAdmin) {
+    if (userEmail && isCoreAdmin) {
       fetch('/api/passwords', { cache: 'no-store' })
         .then((res) => res.json())
         .then((data) => {
@@ -62,14 +64,16 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
         })
         .catch(() => {});
     }
-  }, [user, isCoreAdmin]);
+  }, [userEmail, isCoreAdmin]);
 
   useEffect(() => {
-    loadCredentials();
+    if (activeTab === 'accounts') {
+      loadCredentials();
+    }
   }, [loadCredentials, activeTab]);
 
   const loadDashboardData = useCallback(async () => {
-    if (!user) return;
+    if (!userEmail) return;
 
     // Hydrate from offline IndexedDB ONLY if network data has not already arrived
     getOfflineCachedTasks().then((cached) => {
@@ -121,7 +125,7 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
     } finally {
       setLoadingData(false);
     }
-  }, [user, persistTasksLocal]);
+  }, [userEmail, persistTasksLocal]);
 
   // Listen to background sync updates, window focus, and tab visibility
   useEffect(() => {
@@ -147,12 +151,12 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
   }, [loadDashboardData]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!userEmail) return;
     const initTimer = setTimeout(() => {
       void loadDashboardData();
     }, 0);
     return () => clearTimeout(initTimer);
-  }, [user, loadDashboardData]);
+  }, [userEmail, loadDashboardData]);
 
   // 45s Live Sync + Outbox Queue Monitoring (preserves cached state on 503/quota spikes)
   useEffect(() => {

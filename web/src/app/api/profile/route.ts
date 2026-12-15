@@ -9,7 +9,14 @@ import { getFirestoreMemberProfiles, saveFirestoreMemberProfile } from '@/lib/fi
 export async function GET() {
   try {
     const profiles = await getFirestoreMemberProfiles();
-    return NextResponse.json({ success: true, profiles });
+    return NextResponse.json(
+      { success: true, profiles },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+        },
+      }
+    );
   } catch (error) {
     console.error('Error fetching member profiles:', error);
     return NextResponse.json(
@@ -39,7 +46,7 @@ export async function POST(request: NextRequest) {
     const { displayName, photoUrl, bio } = body;
 
     const cleanEmail = session.email.toLowerCase().trim();
-    const updates: Record<string, any> = { updatedAt: Date.now() };
+    const updates: { updatedAt: number; displayName?: string; photoUrl?: string; bio?: string } = { updatedAt: Date.now() };
 
     if (typeof displayName === 'string' && displayName.trim().length > 0) {
       updates.displayName = displayName.trim();

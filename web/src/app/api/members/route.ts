@@ -38,10 +38,17 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json({
-      success: true,
-      members,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        members,
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=90',
+        },
+      }
+    );
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
     console.error('Error in GET /api/members:', errorMsg);

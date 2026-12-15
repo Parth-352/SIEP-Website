@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { UserProfile, TeamId } from '@/lib/types';
 import { TEAMS, getTeamByEmail } from '@/lib/teams';
 import {
@@ -54,6 +54,11 @@ const AuthContext = createContext<AuthContextType>({
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(getSavedUser);
   const [loading, setLoading] = useState<boolean>(false);
+  const userRef = useRef<UserProfile | null>(user);
+  const syncedEmailRef = useRef<string>('');
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   // Initialize session from Firebase if configured
   useEffect(() => {
@@ -71,7 +76,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const profile: UserProfile = {
             uid: member?.id || fbUser.uid,
             email: fbUser.email,
-            displayName: member?.name || matchedTeam?.name || fbUser.displayName || fbUser.email,
+            displayName: savedUser?.displayName || member?.name || matchedTeam?.name || fbUser.displayName || fbUser.email,
+            photoUrl: savedUser?.photoUrl || member?.photoUrl || undefined,
             role: isCore ? 'admin' : 'team',
             teamId: (member?.teamId || matchedTeam?.id || 'core') as TeamId,
             secondaryTeams: member?.secondaryTeams || [],
@@ -91,11 +97,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Synchronize profile updates AND dynamic Lead/Core/domain authority from Firestore
+  // Synchronize profile updates AND dynamic Lead/Core/domain authority once per signed-in email
   useEffect(() => {
-    if (!user?.email) return;
+    const cleanEmail = user?.email?.trim().toLowerCase() || '';
+    if (!cleanEmail || syncedEmailRef.current === cleanEmail) return;
+    const snapshot = userRef.current;
+    if (!snapshot) return;
+
+    syncedEmailRef.current = cleanEmail;
     let isMounted = true;
-    fetchSyncedMemberUpdates(user)
+    fetchSyncedMemberUpdates(snapshot)
       .then((updated) => {
         if (!isMounted || !updated) return;
         setUser(updated);
@@ -111,7 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       isMounted = false;
     };
-  }, [user]);
+  }, [user?.email]);
 
   // Login handler
   async function login(email: string, pass: string): Promise<{ success: boolean; error?: string }> {
@@ -226,6 +237,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
     setUser(null);
+    syncedEmailRef.current = '';
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem('siep_auth_user_v1');
     syncSessionCookie(null);

@@ -23,20 +23,20 @@ interface CacheEntry<T> {
   expiresAt: number;
 }
 
-const DEFAULT_COLLECTION_TTL_MS = 15_000;
+const DEFAULT_COLLECTION_TTL_MS = 45_000;
 const COLLECTION_TTL_MS: Record<string, number> = {
-  roster_members: 60_000,
-  member_profiles: 60_000,
-  team_passwords: 60_000,
-  member_passwords: 60_000,
-  materials: 45_000,
-  google_integrations: 30_000,
-  system_meta: 30_000,
-  tasks: 15_000,
-  logs: 15_000,
-  meetings: 15_000,
-  task_notifications: 15_000,
-  task_activities: 15_000,
+  roster_members: 120_000,
+  member_profiles: 120_000,
+  team_passwords: 120_000,
+  member_passwords: 120_000,
+  materials: 90_000,
+  google_integrations: 60_000,
+  system_meta: 60_000,
+  tasks: 45_000,
+  logs: 45_000,
+  meetings: 45_000,
+  task_notifications: 45_000,
+  task_activities: 45_000,
 };
 
 const readCache = new Map<string, CacheEntry<unknown>>();
