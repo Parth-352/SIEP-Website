@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isFirestoreBackendReady } from '@/lib/firestoreBackend';
 import { getMaterials, createMaterial, deleteMaterial, recordActivity } from '@/lib/store';
 import {
   getFirestoreMaterials,
@@ -30,7 +31,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: true, materials: firestoreMaterials, source: 'firestore' });
     }
 
-    // 2. Fallback to local store
+    if (isFirestoreBackendReady()) {
+      return NextResponse.json(
+        {
+          success: false,
+          quotaExceeded: true,
+          error: 'Database temporarily busy. Preserving cached materials.',
+        },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
+    // 2. Fallback to local store (only when Firestore is not configured)
     const materials = getMaterials(teamId);
     return NextResponse.json({ success: true, materials, source: 'local' });
   } catch (error) {

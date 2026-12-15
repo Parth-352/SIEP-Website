@@ -64,21 +64,27 @@ export function useDeckNotificationsSync(user: UserProfile | null) {
       void fetchDeckData();
     }, 0);
 
+    let lastBackgroundSyncAt = Date.now();
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') fetchDeckData();
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastBackgroundSyncAt < 20000) return;
+      lastBackgroundSyncAt = now;
+      fetchDeckData();
     };
     window.addEventListener('siep_task_synced', fetchDeckData);
     window.addEventListener('siep_notifications_updated', recomputeNotifications);
     window.addEventListener('storage', recomputeNotifications);
-    window.addEventListener('focus', fetchDeckData);
+    window.addEventListener('focus', handleVisibility);
     document.addEventListener('visibilitychange', handleVisibility);
 
-    // 30s live sync + 5-min background check to trigger 3-hourly reminders even if staying idle
+    // 60s live sync + 5-min background check to trigger 3-hourly reminders even if staying idle
     const pollInterval = setInterval(() => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
+        lastBackgroundSyncAt = Date.now();
         fetchDeckData();
       }
-    }, 30000);
+    }, 60000);
     const reminderTick = setInterval(recomputeNotifications, 5 * 60 * 1000);
 
     return () => {

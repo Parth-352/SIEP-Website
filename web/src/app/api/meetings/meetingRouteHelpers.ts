@@ -40,9 +40,12 @@ export async function getLiveRoster(): Promise<TeamMemberEntry[]> {
 /**
  * Resolves full meeting authority for Core (including Captain & Vice Captain) and Domain Leads.
  */
-export async function resolveMeetingAuthority(session: SessionData): Promise<MeetingAuthority> {
+export async function resolveMeetingAuthority(
+  session: SessionData,
+  preloadedRoster?: Awaited<ReturnType<typeof getLiveRoster>>
+): Promise<MeetingAuthority> {
   const email = (session.email || '').trim().toLowerCase();
-  const roster = await getLiveRoster();
+  const roster = preloadedRoster ?? (await getLiveRoster());
   const matched = roster.find((m) => m.email.trim().toLowerCase() === email) || getMemberByEmail(email);
 
   const roleLower = (matched?.role || '').toLowerCase();

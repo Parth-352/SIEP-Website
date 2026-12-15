@@ -35,6 +35,17 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    if (isFirestoreBackendReady()) {
+      return NextResponse.json(
+        {
+          success: false,
+          quotaExceeded: true,
+          error: 'Database temporarily busy. Preserving cached tasks.',
+        },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
+
     const tasks = getTasks(teamId);
     return NextResponse.json(
       { success: true, tasks: tasks.map(normalizeTask), activities, source: 'local' },

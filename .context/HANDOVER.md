@@ -1,36 +1,43 @@
 # 🤝 AGENT HANDOVER DOCUMENT
 > **Living Context for Seamless Agent-to-Agent Session Continuity**  
 > *Project: Riders Bay Smart Scrambler E-Bike | SIEP Season 7.0 (ISIEINDIA)*  
-> *Last Updated:* 2026-12-14 10:48 IST | **Branch:** `main` | **Head:** `abede1c` + Calendar Month/Week Scheduling, Clean Modal, Notion Removal & `/privacy`
+> *Last Updated:* 2026-12-15 23:15 IST | **Branch:** `main` | **Head:** `c3e146d` + Firestore Quota Caching & Zero-Drop Resilience
 
 ---
 
 ## 📌 1. WHAT WAS ACCOMPLISHED IN THIS SESSION
-1. **Profile "Connect with Google" OAuth Addon for Leads & Core Leadership (2026-12-14):**
-   - Built server-side Google OAuth2 Authorization Code flow with HMAC-SHA256 signed `state` and refresh-token persistence in [googleOAuth.ts](file://web/src/lib/googleOAuth.ts) + `/api/google/status`, `/api/google/connect`, and `/api/google/callback`, keeping it completely separate from Firebase Auth ([AuthContext.tsx](file://web/src/context/AuthContext.tsx)).
-   - Added [GoogleConnectCard.tsx](file://web/src/components/profile/GoogleConnectCard.tsx) inside [ProfileView.tsx](file://web/src/components/profile/ProfileView.tsx) and locked down `google_integrations` (`allow read, write: if false;`) in [firestore.rules](file://firestore.rules).
-   - Configured Google Cloud Console (`siep-website`, Google Calendar API enabled, Web OAuth Client created) and saved `GOOGLE_OAUTH_CLIENT_ID` & `GOOGLE_OAUTH_CLIENT_SECRET` in Vercel (`Production`, `Preview`, `Development`) and `web/.env.local`.
-2. **Streamlined Meet Creation + Interactive Month/Week Calendar (2026-12-14):**
-   - Removed the green helper/preview card under **My Google Account** in [ScheduleMeetingModal.tsx](file://web/src/components/dashboard/meetings/ScheduleMeetingModal.tsx) when connected (submitting auto-creates the Meet room cleanly), and added `initialStartMode`, `initialDate`, and `initialTime` prefill props.
-   - Removed Notion Database integration completely (`notionSync.ts` deleted, `notionPageId` cleaned from `types.ts`, `firestoreService.ts`, `firestore.rules`, `meetings/route.ts`, `.env.example`) while keeping Google Calendar & Universal `.ics` (`/api/meetings/calendar.ics`, [calendarUtils.ts](file://web/src/lib/calendarUtils.ts), [MeetingCard.tsx](file://web/src/components/dashboard/meetings/MeetingCard.tsx)).
-   - Upgraded [MeetingsCalendarView.tsx](file://web/src/components/dashboard/meetings/MeetingsCalendarView.tsx) & [MeetingsTab.tsx](file://web/src/components/dashboard/meetings/MeetingsTab.tsx) with **Month** (`+` quick-schedule button on every date cell) and **Week** (`08:00–22:00 IST` hourly time-grid click-to-schedule), plus a `+ Schedule Meet` button in the day header.
-   - Created public [privacy/page.tsx](file://web/src/app/privacy/page.tsx) (`/privacy`) so Google Auth Platform Branding can switch to **In Production** (eliminating the 7-day Testing-mode refresh-token expiry).
+1. **Fixes for Intermittent `0` Stats / Empty Lists (Firestore Quota Spike Resilience, 2026-12-15):**
+   - Diagnosed `8 RESOURCE_EXHAUSTED: Quota exceeded.` in live Vercel runtime logs caused by aggressive multi-tab client polling (`10s`/`15s`/`30s`) and duplicate `roster_members` reads; when Firestore threw, GET routes previously returned `200 OK` with empty `source: 'local'` arrays and wiped client state/cache to `0`.
+   - Added server-side per-collection in-memory TTL caching (`15s`–`60s`), `inFlightReads` deduplication, write-through cache invalidation (`writeDoc` / `deleteDocById`), and stale-on-error fallback (+`30s` cooldown) in [firestoreBackend.ts](file://web/src/lib/firestoreBackend.ts).
+   - Eliminated duplicate `getLiveRoster()` reads in [meetingRouteHelpers.ts](file://web/src/app/api/meetings/meetingRouteHelpers.ts) + [meetings/route.ts](file://web/src/app/api/meetings/route.ts), and updated `GET` handlers in [meetings/route.ts](file://web/src/app/api/meetings/route.ts), [tasks/route.ts](file://web/src/app/api/tasks/route.ts), [logs/route.ts](file://web/src/app/api/logs/route.ts), and [materials/route.ts](file://web/src/app/api/materials/route.ts) to return `503` (instead of empty `source: 'local'` `200 OK`) when `isFirestoreBackendReady()` is true and Firestore fails.
+   - Reduced client polling frequency and added focus/visibility cooldowns + local cache guards in [useDashboardData.ts](file://web/src/components/dashboard/hooks/useDashboardData.ts) (`45s` poll, `15s` cooldown), [useDeckNotificationsSync.ts](file://web/src/components/navigation/useDeckNotificationsSync.ts) (`60s` poll, `20s` cooldown), and [MeetingsTab.tsx](file://web/src/components/dashboard/meetings/MeetingsTab.tsx) (`30s` poll, `12s` cooldown, one-time `/api/members` fetch on mount, `siep_meetings_cache_v1` `localStorage` persistence).
+2. **Earlier Session Milestones (Already Pushed to `main`):**
+   - Profile "Connect with Google" OAuth Addon, interactive Month/Week Calendar + Streamlined Meet Modal, Notion removal, `/privacy` page, Leads Google Meet PDF guide (`docs/SIEP_Leads_Google_Meet_Guide.pdf`), auto-https Meet URL normalization (`b5bd8dd`), Join Meet link + Copy button fix (`3743af8`), and `Excused` Firestore credential fix (`c3e146d`).
 
 ---
 
-## 📂 2. MODIFIED / CREATED FILES
-- **Created:** `web/src/lib/calendarUtils.ts`, `web/src/lib/googleOAuth.ts`, `web/src/app/api/google/status/route.ts`, `web/src/app/api/google/connect/route.ts`, `web/src/app/api/google/callback/route.ts`, `web/src/app/api/meetings/generate-link/route.ts`, `web/src/app/api/meetings/calendar.ics/route.ts`, `web/src/components/profile/GoogleConnectCard.tsx`, `web/src/components/dashboard/meetings/MeetingsCalendarView.tsx`, `web/src/app/privacy/page.tsx`
-- **Modified:** `firestore.rules`, `web/.env.example`, `web/src/lib/types.ts`, `web/src/lib/store.ts`, `web/src/lib/firestoreService.ts`, `web/src/app/api/meetings/route.ts`, `web/src/components/profile/ProfileView.tsx`, `web/src/components/dashboard/meetings/ScheduleMeetingModal.tsx`, `web/src/components/dashboard/meetings/MeetingCard.tsx`, `web/src/components/dashboard/meetings/MeetingsTab.tsx`, `.context/DECISIONS.md`, `.context/decisions/ADR_VOL3.md`
+## 📂 2. MODIFIED FILES (CURRENT FIX)
+- `web/src/lib/firestoreBackend.ts`
+- `web/src/app/api/meetings/meetingRouteHelpers.ts`
+- `web/src/app/api/meetings/route.ts`
+- `web/src/app/api/tasks/route.ts`
+- `web/src/app/api/logs/route.ts`
+- `web/src/app/api/materials/route.ts`
+- `web/src/components/dashboard/hooks/useDashboardData.ts`
+- `web/src/components/navigation/useDeckNotificationsSync.ts`
+- `web/src/components/dashboard/meetings/MeetingsTab.tsx`
+- `.context/HANDOVER.md`
 
 ---
 
 ## ⚠️ 3. VERIFICATION & RUNTIME STATUS
 - `cd web && bun ./node_modules/typescript/bin/tsc --noEmit` -> **Passed (0 errors)**
 - `cd web && bun ./node_modules/eslint/bin/eslint.js ...` -> **Passed (0 errors)**
-- `GOOGLE_OAUTH_CLIENT_ID` & `GOOGLE_OAUTH_CLIENT_SECRET` -> **Set in Vercel & `web/.env.local`**
+- Note: `web/data/siep_store.json` remains an uncommitted local runtime file — do not commit.
 
 ---
 
 ## ⚡ 4. IMMEDIATE NEXT STEPS
-- [ ] Reconnect Google once in Profile (`Disconnect` -> `Connect with Google`) after Publishing Status switches to **In Production** so your saved refresh token is permanent (no 7-day expiry).
-- [ ] Publish updated [firestore.rules](file://firestore.rules) in Firebase Console.
+- [ ] Monitor Vercel runtime logs over the next 24h to confirm Firebase Spark daily read quota resets smoothly (resets daily at Midnight Pacific / 1:30 PM IST) and `RESOURCE_EXHAUSTED` drops sharply.
+- [ ] Publish updated [firestore.rules](file://firestore.rules) in Firebase Console if any pending rule edits remain.
+- [ ] Complete Google Cloud Auth Platform OAuth verification if still in progress.

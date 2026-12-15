@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Meeting, TeamId, UserProfile } from '@/lib/types';
 import { TeamMemberEntry, ROSTER_MEMBERS, getMemberLeadDomains } from '@/lib/members';
 import {
@@ -27,6 +27,7 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [roster, setRoster] = useState<TeamMemberEntry[]>(ROSTER_MEMBERS);
   const [loading, setLoading] = useState(true);
+  const canPersistMeetingsCacheRef = useRef(false);
   const [subView, setSubView] = useState<'meetings' | 'calendar' | 'log' | 'leaderboard'>('meetings');
   const [filterScope, setFilterScope] = useState<'all' | 'live' | 'upcoming'>('all');
   const [isScheduleOpen, setIsScheduleOpen] = useState(() => {
@@ -61,19 +62,23 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
 
   const fetchMeetings = useCallback(async () => {
     try {
-      const [meetRes, memRes] = await Promise.all([
-        fetch('/api/meetings', { cache: 'no-store' }),
-        fetch('/api/members', { cache: 'no-store' }),
-      ]);
+      const meetRes = await fetch('/api/meetings', { cache: 'no-store' });
       const meetData = await meetRes.json().catch(() => null);
-      const memData = await memRes.json().catch(() => null);
 
-      if (meetRes.ok && meetData?.success && Array.isArray(meetData.meetings)) {
+      if (
+        meetRes.ok &&
+        meetData?.success &&
+        Array.isArray(meetData.meetings) &&
+        (meetData.source !== 'local' || meetData.meetings.length > 0)
+      ) {
+        canPersistMeetingsCacheRef.current = true;
         setMeetings(meetData.meetings);
+        try {
+          localStorage.setItem('siep_meetings_cache_v1', JSON.stringify(meetData.meetings));
+        } catch {
+          // Ignore storage quota errors
+        }
         if (meetData.authority) setServerAuthority(meetData.authority);
-      }
-      if (memRes.ok && memData?.success && Array.isArray(memData.members)) {
-        setRoster(memData.members);
       }
     } catch (err) {
       console.warn('Failed loading meetings:', err);
@@ -97,17 +102,64 @@ export default function MeetingsTab({ user, isCore, isLead }: MeetingsTabProps) 
     return () => clearTimeout(timer);
   }, [fetchMeetings]);
 
+  // Hydrate cached meetings immediately on mount & load roster once
   useEffect(() => {
-    const handleRefresh = () => {
-      if (document.visibilityState === 'visible') {
-        void fetchMeetings();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled || canPersistMeetingsCacheRef.current) return;
+      try {
+        const raw = localStorage.getItem('siep_meetings_cache_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            canPersistMeetingsCacheRef.current = true;
+            setMeetings(parsed);
+            setLoading(false);
+          }
+        }
+      } catch {
+        // Ignore invalid cache
       }
+    });
+
+    fetch('/api/members', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((memData) => {
+        if (!cancelled && memData?.success && Array.isArray(memData.members)) {
+          setRoster(memData.members);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!canPersistMeetingsCacheRef.current) return;
+    try {
+      localStorage.setItem('siep_meetings_cache_v1', JSON.stringify(meetings));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [meetings]);
+
+  useEffect(() => {
+    let lastRefreshAt = Date.now();
+    const handleRefresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastRefreshAt < 12000) return;
+      lastRefreshAt = now;
+      void fetchMeetings();
     };
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
+        lastRefreshAt = Date.now();
         void fetchMeetings();
       }
-    }, 15000);
+    }, 30000);
 
     window.addEventListener('focus', handleRefresh);
     document.addEventListener('visibilitychange', handleRefresh);

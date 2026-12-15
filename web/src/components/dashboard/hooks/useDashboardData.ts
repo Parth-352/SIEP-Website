@@ -84,19 +84,35 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
         fetch('/api/tasks', { cache: 'no-store' }),
         fetch('/api/logs', { cache: 'no-store' }),
       ]);
-      const tasksData = await tasksRes.json();
-      const logsData = await logsRes.json();
+      const tasksData = await tasksRes.json().catch(() => null);
+      const logsData = await logsRes.json().catch(() => null);
 
-      if (tasksRes.ok && tasksData.success && !tasksData.fromOfflineCache && Array.isArray(tasksData.tasks)) {
-        hasFreshTasksRef.current = true;
+      if (
+        tasksRes.ok &&
+        tasksData?.success &&
+        !tasksData.fromOfflineCache &&
+        Array.isArray(tasksData.tasks) &&
+        (tasksData.source !== 'local' || tasksData.tasks.length > 0 || !hasFreshTasksRef.current)
+      ) {
+        if (tasksData.source !== 'local' || tasksData.tasks.length > 0) {
+          hasFreshTasksRef.current = true;
+        }
         persistTasksLocal(tasksData.tasks);
         cacheOfflineTasks(tasksData.tasks);
       }
-      if (Array.isArray(tasksData.activities)) {
+      if (tasksRes.ok && Array.isArray(tasksData?.activities)) {
         setActivities(tasksData.activities);
       }
-      if (logsRes.ok && logsData.success && !logsData.fromOfflineCache && Array.isArray(logsData.logs)) {
-        hasFreshLogsRef.current = true;
+      if (
+        logsRes.ok &&
+        logsData?.success &&
+        !logsData.fromOfflineCache &&
+        Array.isArray(logsData.logs) &&
+        (logsData.source !== 'local' || logsData.logs.length > 0 || !hasFreshLogsRef.current)
+      ) {
+        if (logsData.source !== 'local' || logsData.logs.length > 0) {
+          hasFreshLogsRef.current = true;
+        }
         setLogs(logsData.logs);
         cacheOfflineLogs(logsData.logs);
       }
@@ -109,18 +125,23 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
 
   // Listen to background sync updates, window focus, and tab visibility
   useEffect(() => {
+    let lastFocusRefreshAt = Date.now();
     const handleSync = () => loadDashboardData();
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') loadDashboardData();
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastFocusRefreshAt < 15000) return;
+      lastFocusRefreshAt = now;
+      loadDashboardData();
     };
     window.addEventListener('siep_task_synced', handleSync);
     window.addEventListener('siep_log_synced', handleSync);
-    window.addEventListener('focus', handleSync);
+    window.addEventListener('focus', handleVisibility);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       window.removeEventListener('siep_task_synced', handleSync);
       window.removeEventListener('siep_log_synced', handleSync);
-      window.removeEventListener('focus', handleSync);
+      window.removeEventListener('focus', handleVisibility);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [loadDashboardData]);
@@ -133,7 +154,7 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
     return () => clearTimeout(initTimer);
   }, [user, loadDashboardData]);
 
-  // 10s Live Sync + Outbox Queue Monitoring (replaces direct client Firestore listener)
+  // 45s Live Sync + Outbox Queue Monitoring (preserves cached state on 503/quota spikes)
   useEffect(() => {
     const checkQueue = async () => {
       try {
@@ -146,10 +167,17 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
         fetch('/api/tasks', { cache: 'no-store' })
-          .then((res) => (res.ok ? res.json() : null))
+          .then((res) => (res.ok ? res.json().catch(() => null) : null))
           .then((data) => {
-            if (data?.success && !data.fromOfflineCache && Array.isArray(data.tasks)) {
-              hasFreshTasksRef.current = true;
+            if (
+              data?.success &&
+              !data.fromOfflineCache &&
+              Array.isArray(data.tasks) &&
+              (data.source !== 'local' || data.tasks.length > 0 || !hasFreshTasksRef.current)
+            ) {
+              if (data.source !== 'local' || data.tasks.length > 0) {
+                hasFreshTasksRef.current = true;
+              }
               persistTasksLocal(data.tasks);
               cacheOfflineTasks(data.tasks);
             }
@@ -160,7 +188,7 @@ export function useDashboardData({ user, isCoreAdmin, activeTab }: UseDashboardD
           .catch(() => {});
         checkQueue();
       }
-    }, 10000);
+    }, 45000);
 
     return () => clearInterval(interval);
   }, [persistTasksLocal]);

@@ -18,6 +18,88 @@ export interface StoredDoc {
   data: Record<string, unknown>;
 }
 
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const DEFAULT_COLLECTION_TTL_MS = 15_000;
+const COLLECTION_TTL_MS: Record<string, number> = {
+  roster_members: 60_000,
+  member_profiles: 60_000,
+  team_passwords: 60_000,
+  member_passwords: 60_000,
+  materials: 45_000,
+  google_integrations: 30_000,
+  system_meta: 30_000,
+  tasks: 15_000,
+  logs: 15_000,
+  meetings: 15_000,
+  task_notifications: 15_000,
+  task_activities: 15_000,
+};
+
+const readCache = new Map<string, CacheEntry<unknown>>();
+const inFlightReads = new Map<string, Promise<unknown>>();
+
+function getCollectionTtl(collectionName: string): number {
+  return COLLECTION_TTL_MS[collectionName] ?? DEFAULT_COLLECTION_TTL_MS;
+}
+
+export function invalidateFirestoreCollectionCache(collectionName: string): void {
+  const prefix = `${collectionName}:`;
+  for (const key of readCache.keys()) {
+    if (key.startsWith(prefix)) {
+      readCache.delete(key);
+    }
+  }
+}
+
+async function cachedFirestoreRead<T>(
+  collectionName: string,
+  cacheKey: string,
+  fetcher: () => Promise<T>
+): Promise<T> {
+  const fullKey = `${collectionName}:${cacheKey}`;
+  const now = Date.now();
+  const cached = readCache.get(fullKey) as CacheEntry<T> | undefined;
+  if (cached && now < cached.expiresAt) {
+    return cached.value;
+  }
+
+  const pending = inFlightReads.get(fullKey) as Promise<T> | undefined;
+  if (pending) {
+    return pending;
+  }
+
+  const run = (async () => {
+    try {
+      const value = await fetcher();
+      readCache.set(fullKey, {
+        value,
+        expiresAt: Date.now() + getCollectionTtl(collectionName),
+      });
+      return value;
+    } catch (err) {
+      if (cached) {
+        // Serve last-known-good snapshot during transient Firestore quota/network spikes
+        // and back off briefly before retrying Firestore.
+        readCache.set(fullKey, {
+          value: cached.value,
+          expiresAt: Date.now() + 30_000,
+        });
+        return cached.value;
+      }
+      throw err;
+    } finally {
+      inFlightReads.delete(fullKey);
+    }
+  })();
+
+  inFlightReads.set(fullKey, run);
+  return run;
+}
+
 /**
  * Returns true if either Firebase Admin SDK (preferred on server) or Client SDK is configured.
  */
@@ -38,13 +120,17 @@ export function formatFirestoreError(err: unknown): string {
 export async function readCollectionDocs(collectionName: string): Promise<StoredDoc[] | null> {
   const adminDb = getAdminDb();
   if (adminDb) {
-    const snapshot = await adminDb.collection(collectionName).get();
-    return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    return cachedFirestoreRead(collectionName, 'all', async () => {
+      const snapshot = await adminDb.collection(collectionName).get();
+      return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    });
   }
 
   if (isFirebaseConfigured() && db) {
-    const snapshot = await getDocs(collection(db, collectionName));
-    return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    return cachedFirestoreRead(collectionName, 'all', async () => {
+      const snapshot = await getDocs(collection(db!, collectionName));
+      return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    });
   }
 
   return null;
@@ -56,13 +142,17 @@ export async function readDocById(
 ): Promise<Record<string, unknown> | null> {
   const adminDb = getAdminDb();
   if (adminDb) {
-    const snap = await adminDb.collection(collectionName).doc(docId).get();
-    return snap.exists ? ((snap.data() as Record<string, unknown>) || null) : null;
+    return cachedFirestoreRead(collectionName, `doc:${docId}`, async () => {
+      const snap = await adminDb.collection(collectionName).doc(docId).get();
+      return snap.exists ? ((snap.data() as Record<string, unknown>) || null) : null;
+    });
   }
 
   if (isFirebaseConfigured() && db) {
-    const snap = await getDoc(doc(db, collectionName, docId));
-    return snap.exists() ? ((snap.data() as Record<string, unknown>) || null) : null;
+    return cachedFirestoreRead(collectionName, `doc:${docId}`, async () => {
+      const snap = await getDoc(doc(db!, collectionName, docId));
+      return snap.exists() ? ((snap.data() as Record<string, unknown>) || null) : null;
+    });
   }
 
   return null;
@@ -75,14 +165,18 @@ export async function queryCollectionByField(
 ): Promise<StoredDoc[] | null> {
   const adminDb = getAdminDb();
   if (adminDb) {
-    const snapshot = await adminDb.collection(collectionName).where(field, '==', value).get();
-    return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    return cachedFirestoreRead(collectionName, `q:${field}=${value}`, async () => {
+      const snapshot = await adminDb.collection(collectionName).where(field, '==', value).get();
+      return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    });
   }
 
   if (isFirebaseConfigured() && db) {
-    const q = query(collection(db, collectionName), where(field, '==', value));
-    const snapshot = await getDocs(q);
-    return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    return cachedFirestoreRead(collectionName, `q:${field}=${value}`, async () => {
+      const q = query(collection(db!, collectionName), where(field, '==', value));
+      const snapshot = await getDocs(q);
+      return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    });
   }
 
   return null;
@@ -95,18 +189,22 @@ export async function readRecentCollectionDocs(
 ): Promise<StoredDoc[] | null> {
   const adminDb = getAdminDb();
   if (adminDb) {
-    const snapshot = await adminDb
-      .collection(collectionName)
-      .orderBy(orderByField, 'desc')
-      .limit(maxCount)
-      .get();
-    return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    return cachedFirestoreRead(collectionName, `recent:${orderByField}:${maxCount}`, async () => {
+      const snapshot = await adminDb
+        .collection(collectionName)
+        .orderBy(orderByField, 'desc')
+        .limit(maxCount)
+        .get();
+      return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    });
   }
 
   if (isFirebaseConfigured() && db) {
-    const q = query(collection(db, collectionName), orderBy(orderByField, 'desc'), limit(maxCount));
-    const snapshot = await getDocs(q);
-    return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    return cachedFirestoreRead(collectionName, `recent:${orderByField}:${maxCount}`, async () => {
+      const q = query(collection(db!, collectionName), orderBy(orderByField, 'desc'), limit(maxCount));
+      const snapshot = await getDocs(q);
+      return snapshot.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    });
   }
 
   return null;
@@ -121,11 +219,13 @@ export async function writeDoc(
   const adminDb = getAdminDb();
   if (adminDb) {
     await adminDb.collection(collectionName).doc(docId).set(payload, { merge });
+    invalidateFirestoreCollectionCache(collectionName);
     return;
   }
 
   if (isFirebaseConfigured() && db) {
     await setDoc(doc(db, collectionName, docId), payload, { merge });
+    invalidateFirestoreCollectionCache(collectionName);
     return;
   }
 
@@ -136,11 +236,13 @@ export async function deleteDocById(collectionName: string, docId: string): Prom
   const adminDb = getAdminDb();
   if (adminDb) {
     await adminDb.collection(collectionName).doc(docId).delete();
+    invalidateFirestoreCollectionCache(collectionName);
     return;
   }
 
   if (isFirebaseConfigured() && db) {
     await deleteDoc(doc(db, collectionName, docId));
+    invalidateFirestoreCollectionCache(collectionName);
     return;
   }
 

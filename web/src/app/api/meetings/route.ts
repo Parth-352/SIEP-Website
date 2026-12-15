@@ -107,11 +107,22 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const [authority, { meetings, source }, roster] = await Promise.all([
-      resolveMeetingAuthority(session),
+    const [{ meetings, source }, roster] = await Promise.all([
       loadSyncedMeetings(),
       getLiveRoster(),
     ]);
+    const authority = await resolveMeetingAuthority(session, roster);
+
+    if (source === 'local' && isFirestoreBackendReady()) {
+      return NextResponse.json(
+        {
+          success: false,
+          quotaExceeded: true,
+          error: 'Database temporarily busy. Preserving cached meetings.',
+        },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
 
     const projectedMeetings = meetings.map((m) => {
       const effectiveStatus = resolveEffectiveMeetingStatus(m);

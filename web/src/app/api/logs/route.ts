@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isFirestoreBackendReady } from '@/lib/firestoreBackend';
 import { getLogs, createLog, getLogById, updateLog, deleteLog } from '@/lib/store';
 import { getFirestoreLogs, saveFirestoreLog, deleteFirestoreLog, getFirestoreMembers } from '@/lib/firestoreService';
 import { TeamId } from '@/lib/types';
@@ -49,11 +50,25 @@ export async function GET(request: NextRequest) {
 
     const firestoreLogs = await getFirestoreLogs(queryTeamId);
     if (firestoreLogs !== null) {
-      return NextResponse.json({
-        success: true,
-        logs: queryTeamId || !allowedDomains ? firestoreLogs : firestoreLogs.filter((l) => allowedDomains.includes(l.teamId)),
-        source: 'firestore',
-      });
+      return NextResponse.json(
+        {
+          success: true,
+          logs: queryTeamId || !allowedDomains ? firestoreLogs : firestoreLogs.filter((l) => allowedDomains.includes(l.teamId)),
+          source: 'firestore',
+        },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
+    if (isFirestoreBackendReady()) {
+      return NextResponse.json(
+        {
+          success: false,
+          quotaExceeded: true,
+          error: 'Database temporarily busy. Preserving cached logs.',
+        },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
     const logs = getLogs(queryTeamId);
