@@ -59,6 +59,11 @@ export function getAdminDb(): Firestore | null {
   try {
     cachedApp = getApps().length > 0 ? getApp() : initializeApp({ credential: cert(serviceAccount) });
     cachedDb = getFirestore(cachedApp);
+    try {
+      cachedDb.settings({ ignoreUndefinedProperties: true });
+    } catch {
+      // Ignore if settings were already applied on a reused Firestore instance
+    }
     return cachedDb;
   } catch (err) {
     console.warn('Firebase Admin initialization notice:', err);

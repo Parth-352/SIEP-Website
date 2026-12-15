@@ -487,10 +487,11 @@ export async function PATCH(request: NextRequest) {
       updatedAttendees = updatedAttendees.map((a) => {
         const match = (targetId && a.memberId === targetId) || (targetEmail && a.email.toLowerCase() === targetEmail);
         if (!match) return a;
+        const { checkedInAt: prevCheckedInAt, ...rest } = a;
         return {
-          ...a,
+          ...rest,
           status: nextStatus,
-          checkedInAt: nextStatus === 'present' ? (a.checkedInAt || now) : undefined,
+          ...(nextStatus === 'present' ? { checkedInAt: prevCheckedInAt || now } : {}),
           verifiedBy: `Updated by ${actorName}`,
         };
       });
