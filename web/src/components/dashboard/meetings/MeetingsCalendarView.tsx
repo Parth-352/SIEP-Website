@@ -579,7 +579,7 @@ export default function MeetingsCalendarView({
                   rel="noopener noreferrer"
                   className="text-[11px] font-bold text-slate-600 hover:underline"
                 >
-                  Add to Google Calendar &nearr;
+                  Add to Google Calendar ↗
                 </a>
               </>
             )}

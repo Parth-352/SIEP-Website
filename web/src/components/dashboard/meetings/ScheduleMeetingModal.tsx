@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { Meeting, TeamId } from '@/lib/types';
+import { normalizeGoogleMeetUrl } from '@/lib/meetingStats';
 import { TEAMS } from '@/lib/teams';
 import { TeamMemberEntry, getMemberDomains } from '@/lib/members';
 
@@ -186,9 +187,20 @@ export default function ScheduleMeetingModal({
       }
     }
 
-    if (meetMode === 'own' && !manualMeetUrl.trim()) {
-      setErrorMsg('Open meet.google.com/new to start your room as Host, then paste the Meet link below.');
-      return;
+    let normalizedManualUrl: string | undefined;
+    if (meetMode === 'own') {
+      if (!manualMeetUrl.trim()) {
+        setErrorMsg('Open meet.google.com/new to start your room as Host, then paste the Meet link or code below.');
+        return;
+      }
+      const normalized = normalizeGoogleMeetUrl(manualMeetUrl);
+      if (!normalized) {
+        setErrorMsg('Enter a valid Meet link or code (e.g. meet.google.com/cws-zdza-eja or cws-zdza-eja).');
+        return;
+      }
+      normalizedManualUrl = normalized;
+    } else if (manualMeetUrl.trim()) {
+      normalizedManualUrl = normalizeGoogleMeetUrl(manualMeetUrl) || manualMeetUrl.trim();
     }
 
     if (meetMode === 'google_oauth' && !googleStatus.connected && !manualMeetUrl.trim()) {
@@ -220,7 +232,7 @@ export default function ScheduleMeetingModal({
           squadIds: isAllTeam ? ['core'] : selectedSquads.length ? selectedSquads : ['core'],
           memberIds: customMemberMode ? selectedMemberIds : undefined,
           meetMode: meetMode === 'google_oauth' ? 'google_oauth' : meetMode === 'auto' ? 'apps_script' : 'manual',
-          manualMeetUrl: manualMeetUrl.trim() || undefined,
+          manualMeetUrl: normalizedManualUrl,
           calendarEventId: generatedMeta?.calendarEventId,
           calendarHtmlLink: generatedMeta?.calendarHtmlLink,
           hostGoogleEmail: generatedMeta?.hostGoogleEmail,
@@ -500,17 +512,21 @@ export default function ScheduleMeetingModal({
                     className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 shadow-2xs"
                   >
                     <span>Open meet.google.com/new</span>
-                    <span>&nearr;</span>
+                    <span>↗</span>
                   </a>
                 </div>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={manualMeetUrl}
                   onChange={(e) => {
                     setManualMeetUrl(e.target.value);
                     setGeneratedMeta(null);
                   }}
-                  placeholder="2. Paste your https://meet.google.com/xxx-yyyy-zzz link"
+                  placeholder="2. Paste meet.google.com/xxx-yyyy-zzz or code (no https:// needed)"
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/30"
                   required
                 />
@@ -532,7 +548,11 @@ export default function ScheduleMeetingModal({
                 </div>
                 {manualMeetUrl && (
                   <input
-                    type="url"
+                    type="text"
+                    inputMode="url"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     value={manualMeetUrl}
                     onChange={(e) => {
                       setManualMeetUrl(e.target.value);

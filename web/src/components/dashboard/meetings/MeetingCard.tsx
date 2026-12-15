@@ -273,7 +273,7 @@ export default function MeetingCard({
                     onClick={() => setShowCalendarMenu(false)}
                     className="block px-3.5 py-2 hover:bg-slate-50 font-semibold text-slate-700"
                   >
-                    Google Calendar &nearr;
+                    Google Calendar ↗
                   </a>
                   <button
                     type="button"
@@ -292,7 +292,7 @@ export default function MeetingCard({
                     onClick={() => setShowCalendarMenu(false)}
                     className="block px-3.5 py-2 hover:bg-slate-50 font-semibold text-slate-700"
                   >
-                    Outlook Web &nearr;
+                    Outlook Web ↗
                   </a>
                 </div>
               )}

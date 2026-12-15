@@ -192,12 +192,19 @@ export function sanitizeMeetingForViewer(meeting: Meeting, canManage: boolean): 
 }
 
 /**
- * Validates that a manual URL is a legitimate Google Meet link.
+ * Validates and normalizes a Google Meet link or room code into `https://meet.google.com/...`.
+ * Accepts `https://meet.google.com/xxx-yyyy-zzz`, `meet.google.com/xxx-yyyy-zzz`, or bare `xxx-yyyy-zzz`.
  */
 export function normalizeGoogleMeetUrl(raw?: string): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
-  const match = trimmed.match(/^(https?:\/\/)?(meet\.google\.com\/[a-z0-9-]+(?:\?[^\s]*)?)$/i);
-  if (!match) return null;
-  return `https://${match[2]}`;
+  const fullMatch = trimmed.match(/^(https?:\/\/)?(meet\.google\.com\/[a-z0-9-]+(?:\?[^\s]*)?)$/i);
+  if (fullMatch) {
+    return `https://${fullMatch[2]}`;
+  }
+  const codeOnly = trimmed.replace(/^\/+/, '');
+  if (/^[a-z]{3,5}-[a-z]{3,5}-[a-z]{3,5}$/i.test(codeOnly)) {
+    return `https://meet.google.com/${codeOnly.toLowerCase()}`;
+  }
+  return null;
 }
