@@ -134,7 +134,11 @@ export default function CredentialsVaultTab({
                         <span className="font-semibold text-jet-black">{m.role}</span>
                       </td>
                       <td className="py-4 px-6">
-                        {m.isCore ? (
+                        {m.isMentor ? (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-700 border border-emerald-300">
+                            Faculty Mentor
+                          </span>
+                        ) : m.isCore ? (
                           <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-orange/20 text-orange border border-orange/30">
                             Core Leadership
                           </span>
@@ -182,7 +186,11 @@ export default function CredentialsVaultTab({
                 <div key={m.id} className="bg-alice-blue/40 border border-jet-black/10 rounded-2xl p-4 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-jet-black text-sm">{m.name}</span>
-                    {m.isCore ? (
+                    {m.isMentor ? (
+                      <span className="px-2 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-emerald-500/15 text-emerald-700">
+                        Mentor
+                      </span>
+                    ) : m.isCore ? (
                       <span className="px-2 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-orange/20 text-orange">
                         Core
                       </span>

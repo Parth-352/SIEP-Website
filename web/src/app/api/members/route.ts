@@ -29,6 +29,7 @@ export async function GET() {
         secondaryTeams: domains.slice(1),
         isLead: leadDomains.length > 0 || Boolean(m.isLead),
         isCore: Boolean(m.isCore),
+        isMentor: Boolean(m.isMentor),
         tier: m.tier || (m.isCore ? 1 : m.isLead ? 2 : 3),
         email: m.email,
         photoUrl: customProfile?.photoUrl || m.photoUrl || undefined,

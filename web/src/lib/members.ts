@@ -10,6 +10,7 @@ export interface TeamMemberEntry {
   isLead?: boolean;
   leadDomains?: TeamId[]; // Specific domain(s) this member leads (applicable to Captain, Vice Captain & Domain Leads)
   isCore?: boolean; // Master administrative scope across all domains
+  isMentor?: boolean; // Faculty Mentor & Advisor flag
   tier?: 1 | 2 | 3;
   email: string; // Personal Gmail
   password?: string; // Hashed/masked PIN in UI with reveal toggle
@@ -86,6 +87,22 @@ export const CORE_MEMBER_EMAILS = [
  * Exactly 23 student innovators with clean First + Last names and personal Gmails.
  */
 const BASELINE_ROSTER_DATA: Omit<TeamMemberEntry, 'domains'>[] = [
+  // ================= FACULTY MENTOR & ADVISOR =================
+  {
+    id: 'mentor-deore',
+    name: 'Prof. Deore H.S.',
+    role: 'Faculty Mentor & Advisor',
+    teamId: 'core',
+    secondaryTeams: [],
+    isLead: true,
+    leadDomains: [],
+    isCore: true,
+    isMentor: true,
+    tier: 1,
+    email: 'deore.hscoe@snjb.org',
+    photoUrl: '/team/prof_deore.jpg',
+  },
+
   // ================= TIER 1: CORE LEADERSHIP (4 MEMBERS) =================
   {
     id: 'core-tirthraj',

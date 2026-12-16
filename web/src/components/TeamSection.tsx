@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import TeamGallerySlider from './TeamGallerySlider';
-import { ROSTER_MEMBERS } from '@/lib/members';
+import { ROSTER_MEMBERS, TeamMemberEntry } from '@/lib/members';
 import {
   DomainId,
   TeamMember,
@@ -38,9 +38,22 @@ export default function TeamSection() {
       if (membersData?.success && Array.isArray(membersData.members) && membersData.members.length > 0) {
         const mentor = TEAM_MEMBERS_DATA.find((m) => m.isMentor);
         const dynamicList: TeamMember[] = [];
-        if (mentor) dynamicList.push(mentor);
+        const dynamicMembers = membersData.members as TeamMemberEntry[];
+        const dynamicMentor = dynamicMembers.find(
+          (m) => m.isMentor || m.id === 'mentor-deore' || m.email?.toLowerCase() === 'deore.hscoe@snjb.org'
+        );
+        if (mentor) {
+          dynamicList.push({
+            ...mentor,
+            name: dynamicMentor?.name || mentor.name,
+            image: dynamicMentor?.photoUrl || mentor.image,
+          });
+        }
 
-        membersData.members.forEach((m: any) => {
+        dynamicMembers.forEach((m) => {
+          if (m.isMentor || m.id === 'mentor-deore' || m.email?.toLowerCase() === 'deore.hscoe@snjb.org') {
+            return;
+          }
           const baseline = TEAM_MEMBERS_DATA.find(
             (b) => b.id === m.id || b.name.toLowerCase() === m.name.toLowerCase()
           );
